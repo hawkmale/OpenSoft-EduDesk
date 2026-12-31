@@ -259,6 +259,15 @@ class CreditLedgerService
                         'updated_at' => now(),
                     ]);
             }
+
+            DB::table('credit_exceptions')
+                ->where('attendance_id', $attendance->id)
+                ->where('status', 'open')
+                ->update([
+                    'status' => 'cancelled',
+                    'resolved_at' => now(),
+                    'updated_at' => now(),
+                ]);
         }, 3);
     }
 

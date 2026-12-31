@@ -22,7 +22,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: mbstring, bcmath, curl, fileinfo, gd, intl, pdo_sqlite, sqlite3, sodium, zip, opcache
+          extensions: mbstring, bcmath, curl, exif, fileinfo, gd, intl, pdo_sqlite, sqlite3, sodium, zip, opcache
           tools: composer:v2
           coverage: none
 

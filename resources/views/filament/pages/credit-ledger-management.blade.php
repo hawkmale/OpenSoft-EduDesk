@@ -66,7 +66,7 @@
                                 @endforeach
                             </select>
                             @error('packageId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
-                            <p class="mt-1 text-xs text-gray-500">{{ __('Selecting a package sets the credit quantity. This records credits only; it does not collect or reconcile payment.') }}</p>
+                            <p class="mt-1 text-xs text-gray-500">{{ __('A package purchase creates an invoice. Credits are granted only after the invoice is fully paid.') }}</p>
                         </div>
                     @endif
 
@@ -83,9 +83,15 @@
                     </div>
 
                     @error('transactionType') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
-                    <x-filament::button type="submit" :disabled="!$studentId || !$courseId" class="w-full">
-                        {{ __('Save transaction') }}
-                    </x-filament::button>
+                    @if($transactionType === 'purchase' && $packageId)
+                        <x-filament::button type="button" wire:click="createPackageInvoice" wire:loading.attr="disabled" :disabled="!$studentId || !$courseId" class="w-full">
+                            {{ __('Create invoice — credits after full payment') }}
+                        </x-filament::button>
+                    @else
+                        <x-filament::button type="submit" :disabled="!$studentId || !$courseId" class="w-full">
+                            {{ __('Save transaction') }}
+                        </x-filament::button>
+                    @endif
                 </form>
             </x-filament::section>
         </div>

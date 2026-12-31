@@ -2,7 +2,7 @@
 
 ## Scope
 
-This phase adds the database foundation and transactional service for course-specific student credit balances. It does not yet change attendance behavior or replace Academico enrollment/payment workflows.
+This phase adds the database foundation and transactional service for course-specific student credit balances, plus the first attendance deduction policy. It does not replace Academico enrollment/payment workflows.
 
 ## Data model
 
@@ -23,8 +23,9 @@ Quantities support two decimal places. The service rejects zero quantities, dupl
 
 ## Important integration constraints
 
-- Do not connect attendance automatically until the institution's absence, leave, late-arrival, make-up and refund policies are configurable.
-- Attendance and the corresponding credit transaction must ultimately commit or roll back together.
+- Current confirmed policy: Present (attendance type 1) deducts exactly 1 credit; Late (type 2), Excused Absence (type 3), and Unexcused Absence (type 4) do not deduct automatically. Unexcused absence is intentionally not assigned a deduction rule yet.
+- Attendance changes are synchronized through an explicitly registered listener. A unique `attendance_credit_states` row prevents repeated saves from creating duplicate deductions; changing away from Present appends a reversal, and changing back to Present creates a new deduction.
+- The Filament attendance update wraps the attendance write and its synchronous ledger update in one database transaction.
 - Course transfer must create paired `transfer_out` and `transfer_in` entries in one transaction; it must not rewrite historical attendance.
 - Do not hard-delete accounts or transactions. Corrections use reversals.
 - The unique idempotency key protects retries; the unique `reversal_of_id` prevents reversing the same original entry twice.
@@ -32,4 +33,4 @@ Quantities support two decimal places. The service rejects zero quantities, dupl
 
 ## Current status
 
-Schema and service implementation only. No attendance listener, UI, migration run, or automated test execution is claimed in this phase.
+Implemented in this branch: schema, Eloquent models, ledger service, attendance synchronization listener, atomic Filament attendance update, and feature tests. Migration execution and automated test results are still pending CI.

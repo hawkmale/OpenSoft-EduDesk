@@ -35,6 +35,10 @@ class CreditLedgerService
             throw new InvalidArgumentException('Unsupported credit grant type.');
         }
 
+        if ($packageId !== null && $type !== 'purchase') {
+            throw new InvalidArgumentException('A package can only be attached to a purchase transaction.');
+        }
+
         return $this->post(
             $student,
             $course,
@@ -163,6 +167,9 @@ class CreditLedgerService
             $id = DB::table('credit_transactions')->insertGetId([
                 'credit_account_id' => $account->id,
                 'credit_package_id' => $original->credit_package_id,
+                'package_name_snapshot' => $original->package_name_snapshot,
+                'package_price_minor' => $original->package_price_minor,
+                'package_currency_code' => $original->package_currency_code,
                 'type' => 'reversal',
                 'quantity' => $this->fromMinorUnits($quantityMinor),
                 'balance_after' => $this->fromMinorUnits($newBalanceMinor),
@@ -376,13 +383,30 @@ class CreditLedgerService
             if ($existing) {
                 $sameRequest = (int) $existing->credit_account_id === (int) $account->id
                     && $this->toMinorUnits((string) $existing->quantity) === $quantityMinor
-                    && $existing->type === $type;
+                    && $existing->type === $type
+                    && (int) ($existing->credit_package_id ?? 0) === (int) ($packageId ?? 0);
 
                 if (! $sameRequest) {
                     throw new LogicException('The idempotency key was already used for a different transaction.');
                 }
 
                 return $existing;
+            }
+
+            $package = null;
+            if ($packageId !== null) {
+                $package = DB::table('credit_packages')
+                    ->where('id', $packageId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $package || ! $package->is_active) {
+                    throw new InvalidArgumentException('The selected credit package is not available.');
+                }
+
+                if ($this->toMinorUnits((string) $package->credits) !== $quantityMinor) {
+                    throw new InvalidArgumentException('The purchase quantity must match the selected package credits.');
+                }
             }
 
             $newBalanceMinor = $this->toMinorUnits((string) $account->balance) + $quantityMinor;
@@ -401,6 +425,9 @@ class CreditLedgerService
             $id = DB::table('credit_transactions')->insertGetId([
                 'credit_account_id' => $account->id,
                 'credit_package_id' => $packageId,
+                'package_name_snapshot' => $package?->name,
+                'package_price_minor' => $package?->price_minor,
+                'package_currency_code' => $package ? config('academico.currency_code', 'USD') : null,
                 'type' => $type,
                 'quantity' => $this->fromMinorUnits($quantityMinor),
                 'balance_after' => $balance,

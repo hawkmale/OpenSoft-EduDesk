@@ -34,8 +34,6 @@ class CreditLedgerManagement extends Page
 
     public string $adjustmentDirection = 'add';
 
-    public ?int $packageId = null;
-
     public ?string $note = null;
 
     public static function canAccess(): bool
@@ -72,7 +70,6 @@ class CreditLedgerManagement extends Page
             'transactionType' => ['required', Rule::in(['purchase', 'gift', 'adjustment'])],
             'quantity' => ['required', 'regex:/^\\d{1,8}(?:\\.\\d{1,2})?$/'],
             'adjustmentDirection' => ['required', Rule::in(['add', 'deduct'])],
-            'packageId' => ['nullable', 'integer', Rule::exists('credit_packages', 'id')],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -85,7 +82,7 @@ class CreditLedgerManagement extends Page
         $course = Course::findOrFail($this->courseId);
 
         if ($this->transactionType === 'purchase' || $this->transactionType === 'gift') {
-            $packageId = $this->transactionType === 'purchase' ? $this->packageId : null;
+            $packageId = null;
             $ledger->grant(
                 $student,
                 $course,
@@ -108,7 +105,6 @@ class CreditLedgerManagement extends Page
 
         $this->quantity = '10.00';
         $this->note = null;
-        $this->packageId = null;
         $this->resetValidation();
 
         Notification::make()
@@ -126,7 +122,10 @@ class CreditLedgerManagement extends Page
 
         $courses = Course::query()
             ->when($this->studentId, function ($query): void {
-                $query->whereHas('enrollments', fn ($enrollments) => $enrollments->where('student_id', $this->studentId));
+                $query->where(function ($courses): void {
+                    $courses->whereHas('enrollments', fn ($enrollments) => $enrollments->where('student_id', $this->studentId))
+                        ->orWhereIn('id', \\Illuminate\\Support\\Facades\\DB::table('credit_accounts')->select('course_id')->where('student_id', $this->studentId));
+                });
             })
             ->orderBy('name')
             ->get();

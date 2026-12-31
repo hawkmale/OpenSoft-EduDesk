@@ -11,6 +11,7 @@ use Carbon\Carbon;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 
@@ -102,15 +103,17 @@ class EventAttendance extends Page
         abort_unless($this->event && Gate::allows('edit-attendance', $this->event), 403);
         abort_unless(Enrollment::where('course_id', $this->event->course_id)->where('student_id', $studentId)->exists(), 403);
 
-        Attendance::updateOrCreate(
-            [
-                'student_id' => $studentId,
-                'event_id' => $this->event->id,
-            ],
-            [
-                'attendance_type_id' => $attendanceTypeId,
-            ],
-        );
+        DB::transaction(function () use ($studentId, $attendanceTypeId): void {
+            Attendance::updateOrCreate(
+                [
+                    'student_id' => $studentId,
+                    'event_id' => $this->event->id,
+                ],
+                [
+                    'attendance_type_id' => $attendanceTypeId,
+                ],
+            );
+        });
 
         foreach ($this->students as $index => $student) {
             if ($student['studentId'] === $studentId) {

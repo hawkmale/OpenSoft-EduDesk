@@ -99,3 +99,20 @@ Refunds are append-only records linked to the original payment and invoice:
 - The invoice payment table provides a Record refund action and displays refund history.
 - When a refund makes a paid package invoice no longer fully paid, the linked package sale enters `review_required`. The credit ledger is not automatically debited because some credits may already have been consumed; an authorized operator must separately review and reverse credits where possible.
 - This is an auditable manual refund register. It does not call a bank, card processor, or payment gateway and does not prove that cash has moved; staff must execute the refund through the institution's actual payment channel.
+
+
+## Business dashboard and reporting
+
+The Reports > Business Dashboard page provides a date-filtered management summary and CSV export.
+
+Financial definitions are intentionally separate:
+- **Invoices issued**: non-canceled invoice line totals (including line tax) for invoices whose issue date is in the selected period. This is billed value, not cash income.
+- **Cash received**: payment records whose payment date is in the selected period; legacy payments without a payment date use their creation date.
+- **Cash refunded**: append-only refund records whose refund date is in the selected period.
+- **Net cash movement**: cash received during the period minus cash refunds recorded during the period.
+- **Net paid on period invoices** and **receivable on period invoices**: current all-time payment/refund position of invoices issued during the selected period. These are not period cash-flow values.
+- **Credits granted, gifts and consumed**: credit quantities, not money. Consumption is net of reversals of consumption entries.
+- **Current credit balance**: live balance snapshot across all student/course accounts, not a historical balance as of the selected end date.
+- Course credit overview shows accounts with balances, distinct students, net credit consumption during the period, and current balances.
+
+The dashboard is restricted to users with the existing `reports.view` permission. CSV export uses UTF-8 with BOM for spreadsheet compatibility. It does not yet provide per-teacher profitability, student lifetime value, renewal rate, or full cash allocation by course for ordinary (non-package) invoices.

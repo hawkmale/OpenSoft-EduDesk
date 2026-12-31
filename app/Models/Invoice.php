@@ -98,6 +98,11 @@ class Invoice extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(PaymentRefund::class);
+    }
+
     public function paidTotal(): float
     {
         return $this->paidInCents() / 100;

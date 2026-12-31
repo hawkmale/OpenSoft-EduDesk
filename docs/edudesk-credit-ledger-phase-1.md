@@ -25,6 +25,7 @@ Quantities support two decimal places. The service rejects zero quantities, dupl
 
 - Current confirmed policy: Present (attendance type 1) deducts exactly 1 credit; Late (type 2), Excused Absence (type 3), and Unexcused Absence (type 4) do not deduct automatically. Unexcused absence is intentionally not assigned a deduction rule yet.
 - Attendance changes are synchronized through an explicitly registered listener. A unique `attendance_credit_states` row prevents repeated saves from creating duplicate deductions; changing away from Present appends a reversal, and changing back to Present creates a new deduction.
+- If a Present record has no available credit, attendance is still recorded and a single open `credit_exceptions` item is created. A later top-up plus attendance resynchronization can resolve it; changing attendance away from Present cancels the open exception.
 - The Filament attendance update wraps the attendance write and its synchronous ledger update in one database transaction.
 - Course transfer must create paired `transfer_out` and `transfer_in` entries in one transaction; it must not rewrite historical attendance.
 - Do not hard-delete accounts or transactions. Corrections use reversals.
@@ -33,4 +34,4 @@ Quantities support two decimal places. The service rejects zero quantities, dupl
 
 ## Current status
 
-Implemented in this branch: schema, Eloquent models, ledger service, attendance synchronization listener, atomic Filament attendance update, and feature tests. Migration execution and automated test results are still pending CI.
+Implemented in this branch: schema, Eloquent models, ledger service, attendance synchronization listener, atomic Filament attendance update, insufficient-balance exceptions, and feature tests. Migration execution and automated test results are still pending CI.

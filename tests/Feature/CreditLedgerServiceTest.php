@@ -82,7 +82,7 @@ class CreditLedgerServiceTest extends TestCase
         $original = $ledger->grant($student, $course, '4', 'gift', 'gift-reversible');
         $reversal = $ledger->reverse($original->id, 'gift-reversal');
 
-        $this->assertSame('4.00', $reversal->quantity);
+        $this->assertSame('-4.00', $reversal->quantity);
         $this->assertSame('0.00', $ledger->balance($student, $course));
         $this->assertDatabaseCount('credit_transactions', 2);
 

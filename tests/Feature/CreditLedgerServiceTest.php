@@ -1,0 +1,113 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Course;
+use App\Models\Student;
+use App\Services\CreditLedgerService;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use InvalidArgumentException;
+use LogicException;
+use Tests\TestCase;
+
+class CreditLedgerServiceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function studentAndCourse(): array
+    {
+        return [Student::factory()->create(), Course::factory()->create()];
+    }
+
+    public function test_grant_and_consume_update_the_account_and_append_ledger_rows(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        $grant = $ledger->grant($student, $course, '10.50', 'purchase', 'purchase-001');
+        $consume = $ledger->consume($student, $course, '2.25', 'attendance-001');
+
+        $this->assertSame('10.50', $grant->balance_after);
+        $this->assertSame('-2.25', $consume->quantity);
+        $this->assertSame('8.25', $ledger->balance($student, $course));
+        $this->assertDatabaseCount('credit_transactions', 2);
+    }
+
+    public function test_retry_with_same_idempotency_key_does_not_double_grant(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        $first = $ledger->grant($student, $course, '5', 'gift', 'gift-001');
+        $retry = $ledger->grant($student, $course, '5.00', 'gift', 'gift-001');
+
+        $this->assertSame($first->id, $retry->id);
+        $this->assertSame('5.00', $ledger->balance($student, $course));
+        $this->assertDatabaseCount('credit_transactions', 1);
+    }
+
+    public function test_idempotency_key_cannot_be_reused_for_a_different_request(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        $ledger->grant($student, $course, '5', 'gift', 'same-key');
+
+        $this->expectException(LogicException::class);
+        $ledger->grant($student, $course, '6', 'gift', 'same-key');
+    }
+
+    public function test_insufficient_balance_rolls_back_without_creating_a_transaction(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        try {
+            $ledger->consume($student, $course, '1', 'consume-empty');
+            $this->fail('Expected insufficient balance exception.');
+        } catch (LogicException $exception) {
+            $this->assertSame('Insufficient credit balance.', $exception->getMessage());
+        }
+
+        $this->assertSame('0.00', $ledger->balance($student, $course));
+        $this->assertDatabaseCount('credit_transactions', 0);
+    }
+
+    public function test_reversal_adds_a_new_opposite_entry_and_cannot_be_repeated(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        $original = $ledger->grant($student, $course, '4', 'gift', 'gift-reversible');
+        $reversal = $ledger->reverse($original->id, 'gift-reversal');
+
+        $this->assertSame('4.00', $reversal->quantity);
+        $this->assertSame('0.00', $ledger->balance($student, $course));
+        $this->assertDatabaseCount('credit_transactions', 2);
+
+        $this->expectException(QueryException::class);
+        $ledger->reverse($original->id, 'gift-reversal-second');
+    }
+
+    public function test_reversal_is_rejected_if_it_would_make_the_balance_negative(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        $grant = $ledger->grant($student, $course, '5', 'purchase', 'purchase-to-reverse');
+        $ledger->consume($student, $course, '3', 'consume-before-reverse');
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('Reverse dependent transactions first.');
+        $ledger->reverse($grant->id, 'reverse-purchase');
+    }
+
+    public function test_zero_quantity_is_rejected(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+
+        $this->expectException(InvalidArgumentException::class);
+        app(CreditLedgerService::class)->grant($student, $course, '0', 'gift', 'zero-gift');
+    }
+}

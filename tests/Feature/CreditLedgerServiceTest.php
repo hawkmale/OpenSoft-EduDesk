@@ -8,6 +8,7 @@ use App\Models\CreditTransaction;
 use App\Models\Student;
 use App\Services\CreditLedgerService;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use InvalidArgumentException;
 use LogicException;
@@ -183,6 +184,72 @@ class CreditLedgerServiceTest extends TestCase
 
         $this->expectException(LogicException::class);
         $record->delete();
+    }
+
+    public function test_package_purchase_snapshots_name_price_and_currency_in_the_ledger(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $packageId = DB::table('credit_packages')->insertGetId([
+            'name' => '20 Lesson Pack',
+            'credits' => '20.00',
+            'price_minor' => 320000,
+            'validity_days' => 180,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $transaction = app(CreditLedgerService::class)->grant(
+            $student, $course, '20', 'purchase', 'package-purchase-001',
+            'Front desk sale', $packageId,
+        );
+
+        $this->assertSame('20 Lesson Pack', $transaction->package_name_snapshot);
+        $this->assertSame(320000, (int) $transaction->package_price_minor);
+        $this->assertSame(config('academico.currency_code', 'USD'), $transaction->package_currency_code);
+
+        DB::table('credit_packages')->where('id', $packageId)->update([
+            'name' => 'Renamed package',
+            'price_minor' => 400000,
+        ]);
+
+        $stored = DB::table('credit_transactions')->where('id', $transaction->id)->first();
+        $this->assertSame('20 Lesson Pack', $stored->package_name_snapshot);
+        $this->assertSame(320000, (int) $stored->package_price_minor);
+    }
+
+    public function test_inactive_package_cannot_be_used_for_a_purchase(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $packageId = DB::table('credit_packages')->insertGetId([
+            'name' => 'Inactive Pack',
+            'credits' => '10.00',
+            'price_minor' => 100000,
+            'validity_days' => null,
+            'is_active' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        app(CreditLedgerService::class)->grant($student, $course, '10', 'purchase', 'inactive-package', null, $packageId);
+    }
+
+    public function test_package_quantity_must_match_package_definition(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $packageId = DB::table('credit_packages')->insertGetId([
+            'name' => 'Ten Lesson Pack',
+            'credits' => '10.00',
+            'price_minor' => 100000,
+            'validity_days' => null,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->expectException(InvalidArgumentException::class);
+        app(CreditLedgerService::class)->grant($student, $course, '9', 'purchase', 'wrong-package-quantity', null, $packageId);
     }
 
     public function test_zero_quantity_is_rejected(): void

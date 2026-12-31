@@ -26,6 +26,7 @@ internal sealed class LauncherForm : Form
     private readonly Button _stop = new() { Text = "Stop server and exit", Enabled = false, Width = 160 };
     private readonly Button _logs = new() { Text = "Open logs", Width = 100 };
     private Process? _server;
+    private bool _freshDatabase;
     private bool _closing;
 
     public LauncherForm()
@@ -78,7 +79,10 @@ internal sealed class LauncherForm : Form
 
             await Task.Run(InitializeEnvironment);
             SetStatus("Applying database updates...");
-            await RunArtisanAsync("migrate", "--force");
+            if (_freshDatabase)
+                await RunArtisanAsync("migrate", "--force", "--seed");
+            else
+                await RunArtisanAsync("migrate", "--force");
 
             SetStatus("Starting local web server...");
             var start = new ProcessStartInfo
@@ -164,12 +168,15 @@ internal sealed class LauncherForm : Form
         File.WriteAllLines(envPath, lines, new UTF8Encoding(false));
 
         var databasePath = Path.Combine(_root, "database", "database.sqlite");
+        var freshDatabase = !File.Exists(databasePath) || new FileInfo(databasePath).Length == 0;
         if (!File.Exists(databasePath))
             File.Create(databasePath).Dispose();
 
         var key = lines.FirstOrDefault(line => line.StartsWith("APP_KEY=", StringComparison.Ordinal));
         if (key is null || key.Length <= "APP_KEY=".Length)
             RunArtisanSync("key:generate", "--force");
+
+        _freshDatabase = freshDatabase;
     }
 
     private static void SetEnv(List<string> lines, string name, string value)
@@ -184,11 +191,11 @@ internal sealed class LauncherForm : Form
     {
         var info = CreateArtisanInfo(args);
         using var process = Process.Start(info) ?? throw new InvalidOperationException("Could not run artisan command.");
-        var stdout = process.StandardOutput.ReadToEnd();
-        var stderr = process.StandardError.ReadToEnd();
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
         process.WaitForExit();
-        AppendLog(stdout);
-        AppendLog(stderr);
+        AppendLog(stdoutTask.GetAwaiter().GetResult());
+        AppendLog(stderrTask.GetAwaiter().GetResult());
         if (process.ExitCode != 0)
             throw new InvalidOperationException($"Artisan {string.Join(' ', args)} failed with exit code {process.ExitCode}.");
     }
@@ -233,7 +240,7 @@ internal sealed class LauncherForm : Form
     private void SetStatus(string value)
     {
         if (IsDisposed) return;
-        if (InvokeRequired) BeginInvoke(() => _status.Text = value);
+        if (InvokeRequired) BeginInvoke(new Action(() => _status.Text = value));
         else _status.Text = value;
     }
 

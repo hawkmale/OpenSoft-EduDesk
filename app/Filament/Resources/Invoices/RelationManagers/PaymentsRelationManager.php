@@ -5,6 +5,8 @@ namespace App\Filament\Resources\Invoices\RelationManagers;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Paymentmethod;
+use App\Services\PaymentRefundService;
+use Filament\Actions\Action;
 use Closure;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -12,6 +14,10 @@ use Filament\Actions\EditAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
+use InvalidArgumentException;
+use LogicException;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
@@ -60,7 +66,64 @@ class PaymentsRelationManager extends RelationManager
             ])
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->disabled(fn (Payment $record): bool => $record->refundedInCents() > 0)
+                    ->tooltip(__('A payment with recorded refunds cannot be deleted.')),
+                Action::make('recordRefund')
+                    ->label(__('Record refund'))
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('warning')
+                    ->visible(fn (Payment $record): bool => auth()->user()?->can('invoices.edit') && $record->refundableInCents() > 0)
+                    ->form([
+                        TextInput::make('amount')
+                            ->label(__('Refund amount'))
+                            ->numeric()
+                            ->required()
+                            ->minValue(0.01)
+                            ->step(0.01)
+                            ->maxValue(fn (Payment $record): float => $record->refundableInCents() / 100),
+                        DatePicker::make('date')
+                            ->label(__('Refund date'))
+                            ->default(now())
+                            ->required(),
+                        TextInput::make('refund_method')
+                            ->label(__('Refund method'))
+                            ->maxLength(64),
+                        TextInput::make('reference')
+                            ->label(__('Refund reference'))
+                            ->maxLength(255),
+                        Textarea::make('reason')
+                            ->label(__('Reason'))
+                            ->required()
+                            ->minLength(5)
+                            ->maxLength(2000),
+                    ])
+                    ->action(function (Payment $record, array $data): void {
+                        try {
+                            app(PaymentRefundService::class)->record(
+                                $record,
+                                (string) $data['amount'],
+                                (string) $data['reason'],
+                                $data['refund_method'] ?? null,
+                                $data['reference'] ?? null,
+                                $data['date'] ?? null,
+                            );
+                        } catch (LogicException|InvalidArgumentException $exception) {
+                            Notification::make()
+                                ->title(__('Refund was not recorded'))
+                                ->body($exception->getMessage())
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()
+                            ->title(__('Refund recorded'))
+                            ->body(__('The original payment was preserved and the invoice balance was recalculated.'))
+                            ->success()
+                            ->send();
+                    }),
             ])
             ->headerActions([
                 CreateAction::make()
@@ -102,6 +165,10 @@ class PaymentsRelationManager extends RelationManager
                 ->step(0.01)
                 ->rule(fn (mixed $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($invoice, $record): void {
                     $ignoredPayment = $record instanceof Payment ? $record : null;
+
+                    if ($ignoredPayment && (int) round((float) $value * 100) < $ignoredPayment->refundedInCents()) {
+                        $fail(__('The payment cannot be reduced below the amount already refunded.'));
+                    }
 
                     if ((int) round((float) $value * 100) > $invoice->remainingInCents($ignoredPayment)) {
                         $fail(__('The payments cannot exceed the total of the invoice.'));

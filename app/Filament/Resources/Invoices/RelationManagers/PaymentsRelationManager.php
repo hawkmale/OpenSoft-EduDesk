@@ -74,7 +74,9 @@ class PaymentsRelationManager extends RelationManager
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->disabled(fn (Payment $record): bool => $record->refundedInCents() > 0)
+                    ->tooltip(__('A payment with recorded refunds cannot be edited.')),
                 DeleteAction::make()
                     ->disabled(fn (Payment $record): bool => $record->refundedInCents() > 0)
                     ->tooltip(__('A payment with recorded refunds cannot be deleted.')),

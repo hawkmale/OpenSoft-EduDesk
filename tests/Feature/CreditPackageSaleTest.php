@@ -204,6 +204,35 @@ class CreditPackageSaleTest extends TestCase
         $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
     }
 
+    public function test_full_refund_marks_invoice_unpaid_and_keeps_original_payment_and_credit_history(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+        $payment = Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        app(PaymentRefundService::class)->record(
+            $payment,
+            '2500.00',
+            'Full package cancellation refund',
+            'Bank transfer',
+            'BANK-REF-ALL',
+            now()->toDateString(),
+            'refund-full-package',
+        );
+
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+        $this->assertSame(0, $invoice->fresh()->paidInCents());
+        $this->assertSame(250000, $invoice->fresh()->remainingInCents());
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'value' => 250000]);
+        $this->assertDatabaseHas('credit_package_sales', [
+            'invoice_id' => $invoice->id,
+            'status' => 'review_required',
+        ]);
+        $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
+    }
+
     public function test_refund_idempotency_prevents_duplicate_cash_refund_records(): void
     {
         [$student, $course, $package, $invoice] = $this->createPackageInvoice();

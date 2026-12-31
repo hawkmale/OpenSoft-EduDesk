@@ -72,3 +72,17 @@ When a package is selected for a purchase credit entry:
 - Package deletion is intentionally not offered, and the transaction foreign key protects packages referenced by historical ledger rows.
 
 The teacher-facing Credit Ledger page lists active packages when recording a purchase and shows the immutable package snapshot in transaction history.
+
+
+## Invoice-backed credit package sales
+
+The Credit Ledger page now offers an invoice-first workflow for a selected active package:
+- Select a student, course, and package, then create a package invoice.
+- The invoice uses the existing Academico invoice type, invoice numbering, invoice detail, payment, and PDF infrastructure.
+- The invoice detail stores the package name and price at issue time. A separate `credit_package_sales` row links that exact invoice line to the student, course, and immutable package/credit/price/currency snapshots.
+- Partial payment does not grant credits. When the invoice status becomes paid, the Invoice model triggers `CreditPackageSaleService`, which appends one purchase transaction using a stable invoice-detail idempotency key.
+- Repeated payment saves or repeated synchronization do not double-grant credits.
+- Package changes or deactivation after invoice issue do not change the invoice snapshot or block credit issuance for that already-issued invoice.
+- If a paid invoice later becomes unpaid/partially paid or is canceled, the sale is marked `review_required`; the ledger is deliberately not reversed automatically because some of those credits may already have been consumed. Staff see a warning in the Credit Ledger page.
+- This workflow requires at least one configured invoice type and a positive package price. Free credits should be recorded as gifts, not as zero-value package invoices.
+- The current implementation does not yet provide a dedicated refund/reversal approval screen. A `review_required` case must be reconciled by an authorized operator before any cash refund or credit reversal.

@@ -415,7 +415,7 @@ class CreditLedgerService
     {
         $value = trim((string) $value);
 
-        if (! preg_match('/^[+-]?\\d+(?:\\.\\d{1,2})?$/', $value)) {
+        if (! preg_match('/^[+-]?\d+(?:\.\d{1,2})?$/', $value)) {
             throw new InvalidArgumentException('Credit quantity must be a decimal with at most two places.');
         }
 

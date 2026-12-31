@@ -23,7 +23,7 @@ class CreditPackageResource extends Resource
 
     protected static ?string $model = CreditPackage::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedTicket;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBanknotes;
 
     protected static ?string $cluster = SettingsCluster::class;
 

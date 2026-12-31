@@ -153,47 +153,68 @@ class CreditLedgerService
     public function syncAttendance(Attendance $attendance): void
     {
         $attendance->loadMissing(['event', 'student']);
-        $courseId = $attendance->event?->course_id;
+        $course = $attendance->event?->course;
 
-        if (! $courseId || ! $attendance->student) {
+        if (! $course || ! $attendance->student) {
             return;
         }
 
-        DB::transaction(function () use ($attendance, $courseId): void {
-            $activeConsumption = DB::table('credit_transactions as transactions')
-                ->where('transactions.source_type', 'attendance')
-                ->where('transactions.source_id', $attendance->id)
-                ->where('transactions.type', 'consume')
-                ->whereNotExists(function ($query): void {
-                    $query->selectRaw('1')
-                        ->from('credit_transactions as reversals')
-                        ->whereColumn('reversals.reversal_of_id', 'transactions.id');
-                })
-                ->orderByDesc('transactions.id')
+        DB::transaction(function () use ($attendance, $course): void {
+            $now = now();
+
+            // The unique attendance_id row serializes repeated saves of the same attendance.
+            DB::table('attendance_credit_states')->insertOrIgnore([
+                'attendance_id' => $attendance->id,
+                'active_transaction_id' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $state = DB::table('attendance_credit_states')
+                ->where('attendance_id', $attendance->id)
+                ->lockForUpdate()
                 ->first();
 
+            if (! $state) {
+                throw new RuntimeException('Unable to create or load attendance credit state.');
+            }
+
             if ((int) $attendance->attendance_type_id === 1) {
-                if (! $activeConsumption) {
-                    $this->consume(
+                if ($state->active_transaction_id === null) {
+                    $transaction = $this->consume(
                         $attendance->student,
-                        $attendance->event->course,
+                        $course,
                         '1.00',
                         'attendance:'.$attendance->id.':consume:'.(string) \Illuminate\Support\Str::uuid(),
                         'Automatic deduction: present attendance',
                         'attendance',
                         (int) $attendance->id,
                     );
+
+                    DB::table('attendance_credit_states')
+                        ->where('id', $state->id)
+                        ->update([
+                            'active_transaction_id' => $transaction->id,
+                            'updated_at' => now(),
+                        ]);
                 }
 
                 return;
             }
 
-            if ($activeConsumption) {
+            if ($state->active_transaction_id !== null) {
                 $this->reverse(
-                    (int) $activeConsumption->id,
-                    'attendance:'.$attendance->id.':reverse:'.$activeConsumption->id,
+                    (int) $state->active_transaction_id,
+                    'attendance:'.$attendance->id.':reverse:'.$state->active_transaction_id,
                     'Automatic reversal: attendance is no longer present',
                 );
+
+                DB::table('attendance_credit_states')
+                    ->where('id', $state->id)
+                    ->update([
+                        'active_transaction_id' => null,
+                        'updated_at' => now(),
+                    ]);
             }
         }, 3);
     }

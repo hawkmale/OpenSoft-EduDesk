@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Course;
 use App\Models\CreditAccount;
+use App\Models\CreditPackage;
 use App\Models\Enrollment;
 use App\Models\CreditTransaction;
 use App\Models\Student;
@@ -35,6 +36,8 @@ class CreditLedgerManagement extends Page
 
     public string $adjustmentDirection = 'add';
 
+    public ?int $packageId = null;
+
     public ?string $note = null;
 
     public static function canAccess(): bool
@@ -63,6 +66,27 @@ class CreditLedgerManagement extends Page
         $this->resetValidation();
     }
 
+    public function updatedTransactionType(): void
+    {
+        if ($this->transactionType !== 'purchase') {
+            $this->packageId = null;
+        }
+
+        $this->resetValidation();
+    }
+
+    public function updatedPackageId(): void
+    {
+        if ($this->packageId) {
+            $package = CreditPackage::query()->where('is_active', true)->find($this->packageId);
+            if ($package) {
+                $this->quantity = (string) $package->credits;
+            }
+        }
+
+        $this->resetValidation();
+    }
+
     public function saveTransaction(CreditLedgerService $ledger): void
     {
         $this->validate([
@@ -71,6 +95,7 @@ class CreditLedgerManagement extends Page
             'transactionType' => ['required', Rule::in(['purchase', 'gift', 'adjustment'])],
             'quantity' => ['required', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/'],
             'adjustmentDirection' => ['required', Rule::in(['add', 'deduct'])],
+            'packageId' => ['nullable', 'integer', Rule::exists('credit_packages', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -98,6 +123,14 @@ class CreditLedgerManagement extends Page
 
         try {
             if ($this->transactionType === 'purchase' || $this->transactionType === 'gift') {
+                $packageId = null;
+
+                if ($this->transactionType === 'purchase' && $this->packageId) {
+                    $package = CreditPackage::query()->where('is_active', true)->findOrFail($this->packageId);
+                    $this->quantity = (string) $package->credits;
+                    $packageId = $package->id;
+                }
+
                 $ledger->grant(
                     $student,
                     $course,
@@ -105,6 +138,7 @@ class CreditLedgerManagement extends Page
                     $this->transactionType,
                     'manual:'.Str::uuid(),
                     $this->note,
+                    $packageId,
                 );
             } else {
                 $amount = $this->adjustmentDirection === 'deduct' ? '-'.$this->quantity : $this->quantity;
@@ -128,6 +162,7 @@ class CreditLedgerManagement extends Page
 
         $this->quantity = '10.00';
         $this->note = null;
+        $this->packageId = null;
         $this->resetValidation();
 
         Notification::make()
@@ -177,6 +212,7 @@ class CreditLedgerManagement extends Page
             'courses' => $courses,
             'account' => $account,
             'transactions' => $transactions,
+            'packages' => CreditPackage::query()->where('is_active', true)->orderBy('name')->get(),
         ];
     }
 }

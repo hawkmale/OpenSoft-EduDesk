@@ -82,6 +82,30 @@ class BusinessReportTest extends TestCase
         $this->assertSame(1.0, $summary['course_rows'][0]['consumed']);
     }
 
+    public function test_reversed_consumption_is_not_counted_as_net_consumption(): void
+    {
+        $student = Student::factory()->create();
+        $course = Course::factory()->create();
+        DB::table('credit_accounts')->insert([
+            'student_id' => $student->id,
+            'course_id' => $course->id,
+            'balance' => '0.00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $ledger = app(CreditLedgerService::class);
+        $ledger->grant($student, $course, '5.00', 'gift', 'report-reversal-gift', 'Seed credits');
+        $consumption = $ledger->consume($student, $course, '1.00', 'report-reversal-consume', 'Corrected attendance');
+        $ledger->reverse((int) $consumption->id, 'report-reversal-consume-undo', 'Attendance corrected');
+
+        $summary = app(BusinessReportService::class)->summarize(now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString());
+
+        $this->assertSame(0.0, $summary['credits_consumed']);
+        $this->assertSame(5.0, $summary['current_credit_balance']);
+        $this->assertSame(0.0, $summary['course_rows'][0]['consumed']);
+    }
+
     public function test_report_rejects_a_start_date_after_the_end_date(): void
     {
         $this->expectException(\InvalidArgumentException::class);

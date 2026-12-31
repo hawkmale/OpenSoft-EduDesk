@@ -115,7 +115,7 @@ class CreditPackageSaleService
 
             if ($lockedInvoice->status === Invoice::STATUS_PAID) {
                 foreach ($sales as $sale) {
-                    if ($sale->status === 'reversed') {
+                    if (in_array($sale->status, ['reversed', 'cancelled'], true)) {
                         continue;
                     }
 

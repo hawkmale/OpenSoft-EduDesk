@@ -30,6 +30,7 @@ class CreditLedgerService
         ?int $packageId = null,
         ?string $sourceType = null,
         ?int $sourceId = null,
+        ?array $packageSnapshot = null,
     ): stdClass {
         if (! in_array($type, ['purchase', 'gift', 'transfer_in', 'refund', 'adjustment'], true)) {
             throw new InvalidArgumentException('Unsupported credit grant type.');
@@ -49,6 +50,7 @@ class CreditLedgerService
             $packageId,
             $sourceType,
             $sourceId,
+            $packageSnapshot,
         );
     }
 
@@ -352,7 +354,7 @@ class CreditLedgerService
         }
 
         return DB::transaction(function () use (
-            $student, $course, $quantityMinor, $type, $idempotencyKey, $note, $packageId, $sourceType, $sourceId
+            $student, $course, $quantityMinor, $type, $idempotencyKey, $note, $packageId, $sourceType, $sourceId, $packageSnapshot
         ): stdClass {
             $now = now();
 
@@ -400,11 +402,11 @@ class CreditLedgerService
                     ->lockForUpdate()
                     ->first();
 
-                if (! $package || ! $package->is_active) {
+                if (! $package || (! $package->is_active && $sourceType !== 'invoice_package_sale')) {
                     throw new InvalidArgumentException('The selected credit package is not available.');
                 }
 
-                if ($this->toMinorUnits((string) $package->credits) !== $quantityMinor) {
+                if ($sourceType !== 'invoice_package_sale' && $this->toMinorUnits((string) $package->credits) !== $quantityMinor) {
                     throw new InvalidArgumentException('The purchase quantity must match the selected package credits.');
                 }
             }
@@ -425,9 +427,9 @@ class CreditLedgerService
             $id = DB::table('credit_transactions')->insertGetId([
                 'credit_account_id' => $account->id,
                 'credit_package_id' => $packageId,
-                'package_name_snapshot' => $package?->name,
-                'package_price_minor' => $package?->price_minor,
-                'package_currency_code' => $package ? config('academico.currency_code', 'USD') : null,
+                'package_name_snapshot' => $packageSnapshot['name'] ?? $package?->name,
+                'package_price_minor' => $packageSnapshot['price_minor'] ?? $package?->price_minor,
+                'package_currency_code' => $packageSnapshot['currency_code'] ?? ($package ? config('academico.currency_code', 'USD') : null),
                 'type' => $type,
                 'quantity' => $this->fromMinorUnits($quantityMinor),
                 'balance_after' => $balance,

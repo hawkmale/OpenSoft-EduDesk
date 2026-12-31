@@ -8,7 +8,7 @@ use LogicException;
 
 class CreditTransaction extends Model
 {
-    protected $guarded = ['id'];
+    protected $guarded = ['*'];
 
     protected static function booted(): void
     {

@@ -56,6 +56,20 @@
                         </div>
                     @endif
 
+                    @if($transactionType === 'purchase' && $packages->isNotEmpty())
+                        <div>
+                            <label class="mb-1 block text-sm font-medium">{{ __('Credit package') }}</label>
+                            <select wire:model.live="packageId" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800">
+                                <option value="">{{ __('Manual top-up (no package)') }}</option>
+                                @foreach($packages as $package)
+                                    <option value="{{ $package->id }}">{{ $package->name }} — {{ $package->credits }} {{ __('credits') }} — {{ number_format($package->price_minor / 100, 2) }} {{ config('academico.currency_code', 'USD') }}</option>
+                                @endforeach
+                            </select>
+                            @error('packageId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
+                            <p class="mt-1 text-xs text-gray-500">{{ __('Selecting a package sets the credit quantity. This records credits only; it does not collect or reconcile payment.') }}</p>
+                        </div>
+                    @endif
+
                     <div>
                         <label class="mb-1 block text-sm font-medium">{{ __('Credits') }}</label>
                         <input type="number" min="0.01" max="99999999.99" step="0.01" wire:model="quantity" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800">
@@ -99,7 +113,12 @@
                                 @foreach($transactions as $transaction)
                                     <tr class="border-b dark:border-gray-700">
                                         <td class="whitespace-nowrap px-3 py-3">{{ $transaction->created_at?->format('Y-m-d H:i') }}</td>
-                                        <td class="px-3 py-3">{{ __(ucfirst(str_replace('_', ' ', $transaction->type))) }}</td>
+                                        <td class="px-3 py-3">
+                                            {{ __(ucfirst(str_replace('_', ' ', $transaction->type))) }}
+                                            @if($transaction->package_name_snapshot)
+                                                <span class="block text-xs text-gray-500">{{ $transaction->package_name_snapshot }} · {{ number_format(($transaction->package_price_minor ?? 0) / 100, 2) }} {{ $transaction->package_currency_code }}</span>
+                                            @endif
+                                        </td>
                                         <td class="px-3 py-3 text-right font-medium tabular-nums {{ str_starts_with((string) $transaction->quantity, '-') ? 'text-danger-600' : 'text-success-600' }}">{{ $transaction->quantity }}</td>
                                         <td class="px-3 py-3 text-right tabular-nums">{{ $transaction->balance_after }}</td>
                                         <td class="max-w-xs px-3 py-3">{{ $transaction->note ?: '—' }}</td>

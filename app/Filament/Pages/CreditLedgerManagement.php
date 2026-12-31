@@ -93,6 +93,15 @@ class CreditLedgerManagement extends Page
 
     public function createPackageInvoice(CreditPackageSaleService $sales): void
     {
+        if (! auth()->user()?->can('invoices.edit')) {
+            Notification::make()
+                ->title(__('You do not have permission to issue invoices.'))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $this->validate([
             'studentId' => ['required', 'integer', Rule::exists('students', 'id')],
             'courseId' => ['required', 'integer', Rule::exists('courses', 'id')],

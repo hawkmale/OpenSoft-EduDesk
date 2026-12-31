@@ -26,6 +26,7 @@ class CreditTransaction extends Model
         return [
             'quantity' => 'decimal:2',
             'balance_after' => 'decimal:2',
+            'package_price_minor' => 'integer',
         ];
     }
 

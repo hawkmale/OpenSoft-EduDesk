@@ -4,7 +4,7 @@
 #define MyAppExeName "OpenSoft-EduDesk.exe"
 
 [Setup]
-AppId={{C6A7A54D-73D7-47B9-9AB5-EDUDE5K00001}
+AppId={{C6A7A54D-73D7-47B9-9AB5-ED0DE5000001}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}

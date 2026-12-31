@@ -35,3 +35,17 @@ Quantities support two decimal places. The service rejects zero quantities, dupl
 ## Current status
 
 Implemented in this branch: schema, Eloquent models, ledger service, attendance synchronization listener, atomic Filament attendance update, insufficient-balance exceptions, and feature tests. Migration execution and automated test results are still pending CI.
+
+
+## Teacher-facing credit ledger page
+
+The Filament administration page `CreditLedgerManagement` is auto-discovered under Administration > Credit Ledger. It is restricted to users with the existing `enrollments.edit` permission.
+
+Available operations:
+- Select a student and course; courses are filtered to active enrollments plus courses with an existing credit account.
+- Record a purchase/top-up by credit quantity, with an optional note.
+- Record gift credits.
+- Record positive or negative manual adjustments; a reason is mandatory and a debit cannot make the balance negative.
+- View the current balance and the latest 50 append-only transactions.
+
+Important boundary: this page records credit quantities and ledger notes. It is not yet a cash register, invoice, receipt, payment reconciliation, or refund workflow. Those must be implemented separately so money amounts and credit quantities cannot be conflated.

@@ -232,6 +232,7 @@ class CreditLedgerManagement extends Page
 
         $account = null;
         $transactions = collect();
+        $packageSales = collect();
 
         if ($this->studentId && $this->courseId) {
             $account = CreditAccount::query()
@@ -247,6 +248,22 @@ class CreditLedgerManagement extends Page
                     ->limit(50)
                     ->get();
             }
+
+            $packageSales = \Illuminate\Support\Facades\DB::table('credit_package_sales as sales')
+                ->join('invoices', 'invoices.id', '=', 'sales.invoice_id')
+                ->where('sales.student_id', $this->studentId)
+                ->where('sales.course_id', $this->courseId)
+                ->orderByDesc('sales.id')
+                ->limit(20)
+                ->get([
+                    'sales.id',
+                    'sales.package_name_snapshot',
+                    'sales.credits_snapshot',
+                    'sales.status',
+                    'sales.review_note',
+                    'invoices.reference as invoice_reference',
+                    'invoices.status as invoice_status',
+                ]);
         }
 
         return [
@@ -255,6 +272,7 @@ class CreditLedgerManagement extends Page
             'account' => $account,
             'transactions' => $transactions,
             'packages' => CreditPackage::query()->where('is_active', true)->orderBy('name')->get(),
+            'packageSales' => $packageSales,
         ];
     }
 }

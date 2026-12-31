@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Course;
 use App\Models\CreditPackage;
 use App\Models\Invoice;
-use App\Models\InvoiceDetail;
 use App\Models\InvoiceType;
 use App\Models\Student;
 use Illuminate\Support\Facades\DB;

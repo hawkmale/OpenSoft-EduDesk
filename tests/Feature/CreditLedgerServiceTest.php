@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Course;
+use App\Models\CreditAccount;
 use App\Models\CreditTransaction;
 use App\Models\Student;
 use App\Services\CreditLedgerService;
@@ -144,6 +145,20 @@ class CreditLedgerServiceTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         app(CreditLedgerService::class)->adjust($student, $course, '1', 'adjust-no-reason', ' ');
+    }
+
+    public function test_credit_account_balance_cannot_be_changed_directly(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+        $ledger->grant($student, $course, '2', 'gift', 'protected-balance');
+
+        $account = CreditAccount::where('student_id', $student->id)
+            ->where('course_id', $course->id)
+            ->firstOrFail();
+
+        $this->expectException(LogicException::class);
+        $account->update(['balance' => '999.00']);
     }
 
     public function test_credit_transactions_cannot_be_updated(): void

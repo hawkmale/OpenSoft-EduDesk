@@ -103,6 +103,22 @@ class CreditLedgerServiceTest extends TestCase
         $ledger->reverse($grant->id, 'reverse-purchase');
     }
 
+    public function test_consumption_rejects_negative_input_and_more_than_two_decimal_places(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        try {
+            $ledger->consume($student, $course, '-1', 'negative-consume');
+            $this->fail('Expected negative consumption to be rejected.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertSame('Consumed quantity must be greater than zero.', $exception->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $ledger->grant($student, $course, '1.005', 'gift', 'too-precise');
+    }
+
     public function test_zero_quantity_is_rejected(): void
     {
         [$student, $course] = $this->studentAndCourse();

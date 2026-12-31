@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Attendance;
 use App\Models\Course;
 use App\Models\Student;
 use Illuminate\Database\QueryException;

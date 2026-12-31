@@ -37,6 +37,12 @@ class CreditPackageSaleService
         }
 
         return DB::transaction(function () use ($student, $course, $package, $note): Invoice {
+            $package = CreditPackage::query()->lockForUpdate()->findOrFail($package->id);
+
+            if (! $package->is_active || (int) $package->price_minor <= 0) {
+                throw new InvalidArgumentException('The selected package changed and is no longer available for purchase.');
+            }
+
             $invoiceType = InvoiceType::query()->orderBy('id')->first();
 
             if (! $invoiceType) {

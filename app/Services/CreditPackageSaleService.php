@@ -15,6 +15,10 @@ class CreditPackageSaleService
 {
     public function createInvoice(Student $student, Course $course, CreditPackage $package, ?string $note = null): Invoice
     {
+        if (! config('invoicing.accounting_enabled')) {
+            throw new RuntimeException('Enable Accounting in institution settings before issuing package invoices.');
+        }
+
         if (! $package->is_active) {
             throw new InvalidArgumentException('The selected credit package is not active.');
         }

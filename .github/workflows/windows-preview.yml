@@ -68,8 +68,10 @@ jobs:
 
           php artisan key:generate --force
           if ($LASTEXITCODE -ne 0) { throw "Application key generation failed." }
-          php artisan migrate --force --seed
-          if ($LASTEXITCODE -ne 0) { throw "SQLite migrations or initial seeding failed." }
+          php artisan migrate --force
+          if ($LASTEXITCODE -ne 0) { throw "SQLite migrations failed." }
+          php artisan db:seed --class=WindowsPreviewSeeder --force
+          if ($LASTEXITCODE -ne 0) { throw "Windows preview account seeding failed." }
           php artisan optimize:clear
           if ($LASTEXITCODE -ne 0) { throw "Laravel cache cleanup failed." }
 

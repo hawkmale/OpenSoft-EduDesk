@@ -158,7 +158,8 @@ class CreditLedgerServiceTest extends TestCase
             ->firstOrFail();
 
         $this->expectException(LogicException::class);
-        $account->update(['balance' => '999.00']);
+        $account->balance = '999.00';
+        $account->save();
     }
 
     public function test_credit_transactions_cannot_be_updated(): void
@@ -169,7 +170,8 @@ class CreditLedgerServiceTest extends TestCase
         $record = CreditTransaction::findOrFail($transaction->id);
 
         $this->expectException(LogicException::class);
-        $record->update(['note' => 'attempted edit']);
+        $record->note = 'attempted edit';
+        $record->save();
     }
 
     public function test_credit_transactions_cannot_be_deleted(): void

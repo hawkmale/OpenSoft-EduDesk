@@ -58,10 +58,16 @@ class CreditLedgerService
         ?string $sourceType = null,
         ?int $sourceId = null,
     ): stdClass {
+        $amount = $this->decimal($quantity);
+
+        if (str_starts_with($amount, '-') || $this->toMinorUnits($amount) <= 0) {
+            throw new InvalidArgumentException('Consumed quantity must be greater than zero.');
+        }
+
         return $this->post(
             $student,
             $course,
-            '-'.$this->decimal($quantity),
+            '-'.$amount,
             'consume',
             $idempotencyKey,
             $note,
@@ -378,17 +384,24 @@ class CreditLedgerService
 
     private function decimal(string|int|float $value): string
     {
-        if (! is_numeric($value)) {
-            throw new InvalidArgumentException('Credit quantity must be numeric.');
+        $value = trim((string) $value);
+
+        if (! preg_match('/^[+-]?\\d+(?:\\.\\d{1,2})?$/', $value)) {
+            throw new InvalidArgumentException('Credit quantity must be a decimal with at most two places.');
         }
 
-        $formatted = number_format((float) $value, 2, '.', '');
+        $negative = str_starts_with($value, '-');
+        $unsigned = ltrim($value, '+-');
+        [$whole, $fraction] = array_pad(explode('.', $unsigned, 2), 2, '');
+        $whole = ltrim($whole, '0') ?: '0';
 
-        if (abs((float) $value) >= 100000000) {
+        if (strlen($whole) > 8) {
             throw new InvalidArgumentException('Credit quantity exceeds the supported range.');
         }
 
-        return $formatted;
+        $formatted = $whole.'.'.str_pad($fraction, 2, '0');
+
+        return $negative && $formatted !== '0.00' ? '-'.$formatted : $formatted;
     }
 
     private function toMinorUnits(string $value): int

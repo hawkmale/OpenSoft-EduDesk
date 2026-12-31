@@ -78,6 +78,7 @@ The teacher-facing Credit Ledger page lists active packages when recording a pur
 
 The Credit Ledger page now offers an invoice-first workflow for a selected active package:
 - Select a student, course, and package, then create a package invoice.
+- The institution must enable the existing Accounting module and configure at least one invoice type; the package workflow requires the user's existing `invoices.edit` permission.
 - The invoice uses the existing Academico invoice type, invoice numbering, invoice detail, payment, and PDF infrastructure.
 - The invoice detail stores the package name and price at issue time. A separate `credit_package_sales` row links that exact invoice line to the student, course, and immutable package/credit/price/currency snapshots.
 - Partial payment does not grant credits. When the invoice status becomes paid, the Invoice model triggers `CreditPackageSaleService`, which appends one purchase transaction using a stable invoice-detail idempotency key.

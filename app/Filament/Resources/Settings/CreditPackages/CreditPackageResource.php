@@ -62,7 +62,7 @@ class CreditPackageResource extends Resource
                 ->helperText(__('Enter the price in the configured currency. Historical purchases keep a price snapshot.'))
                 ->required()
                 ->numeric()
-                ->minValue(0)
+                ->minValue(0.01)
                 ->maxValue(999999999999)
                 ->step(0.01)
                 ->formatStateUsing(fn ($state): string => number_format(((int) $state) / 100, 2, '.', ''))

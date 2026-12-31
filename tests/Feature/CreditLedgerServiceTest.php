@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Course;
+use App\Models\CreditTransaction;
 use App\Models\Student;
 use App\Services\CreditLedgerService;
 use Illuminate\Database\QueryException;
@@ -143,6 +144,28 @@ class CreditLedgerServiceTest extends TestCase
 
         $this->expectException(InvalidArgumentException::class);
         app(CreditLedgerService::class)->adjust($student, $course, '1', 'adjust-no-reason', ' ');
+    }
+
+    public function test_credit_transactions_cannot_be_updated(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $transaction = app(CreditLedgerService::class)->grant($student, $course, '2', 'gift', 'immutable-update');
+
+        $record = CreditTransaction::findOrFail($transaction->id);
+
+        $this->expectException(LogicException::class);
+        $record->update(['note' => 'attempted edit']);
+    }
+
+    public function test_credit_transactions_cannot_be_deleted(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $transaction = app(CreditLedgerService::class)->grant($student, $course, '2', 'gift', 'immutable-delete');
+
+        $record = CreditTransaction::findOrFail($transaction->id);
+
+        $this->expectException(LogicException::class);
+        $record->delete();
     }
 
     public function test_zero_quantity_is_rejected(): void

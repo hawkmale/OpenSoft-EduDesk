@@ -79,6 +79,31 @@ class CreditPackageSaleTest extends TestCase
         $this->assertDatabaseCount('credit_transactions', 1);
     }
 
+    public function test_invoice_uses_the_original_package_snapshot_even_if_package_is_later_changed_and_disabled(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+
+        $package->update([
+            'name' => 'Renamed and disabled',
+            'credits' => '5.00',
+            'price_minor' => 999999,
+            'is_active' => false,
+        ]);
+
+        Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
+        $this->assertDatabaseHas('credit_transactions', [
+            'type' => 'purchase',
+            'quantity' => '20.00',
+            'package_name_snapshot' => 'Twenty Lesson Pack',
+            'package_price_minor' => 250000,
+        ]);
+    }
+
     public function test_repeated_paid_invoice_sync_does_not_double_grant_credits(): void
     {
         [$student, $course, $package, $invoice] = $this->createPackageInvoice();

@@ -56,3 +56,19 @@ Ledger integrity safeguards:
 - Credit transaction updates and deletes are rejected; corrections must append reversal entries.
 - Manual account debits are recorded as signed adjustment entries and cannot overdraw the account.
 - Non-present attendance that has never affected the ledger does not receive a financial-state row, so unrelated historical attendance deletion is not blocked. Once an attendance has created a ledger state or exception, its audit link is retained.
+
+
+## Credit package administration
+
+The Settings > Credit Packages resource lets an institution administrator create and edit packages with a name, included credit quantity, list price, optional validity days, and active/inactive status. Package records live in the tenant's application database, following the existing tenant database switch.
+
+When a package is selected for a purchase credit entry:
+- The package must be active.
+- The granted credit quantity must exactly match the package definition.
+- The transaction stores a snapshot of the package name, list price in minor currency units, and configured currency code.
+- Reversals retain the same package snapshot.
+- The package list price is reference data only. This flow records credits; it does not accept money, create a receipt, or reconcile a payment.
+- Validity days are currently descriptive metadata; automatic expiry enforcement is not implemented.
+- Package deletion is intentionally not offered, and the transaction foreign key protects packages referenced by historical ledger rows.
+
+The teacher-facing Credit Ledger page lists active packages when recording a purchase and shows the immutable package snapshot in transaction history.

@@ -60,7 +60,7 @@
                         <div>
                             <label class="mb-1 block text-sm font-medium">{{ __('Credit package') }}</label>
                             <select wire:model.live="packageId" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800">
-                                <option value="">{{ __('Manual top-up (no package)') }}</option>
+                                <option value="">{{ __('Select a package to create an invoice') }}</option>
                                 @foreach($packages as $package)
                                     <option value="{{ $package->id }}">{{ $package->name }} — {{ $package->credits }} {{ __('credits') }} — {{ number_format($package->price_minor / 100, 2) }} {{ config('academico.currency_code', 'USD') }}</option>
                                 @endforeach
@@ -86,6 +86,10 @@
                     @if($transactionType === 'purchase' && $packageId)
                         <x-filament::button type="button" wire:click="createPackageInvoice" wire:loading.attr="disabled" :disabled="!$studentId || !$courseId" class="w-full">
                             {{ __('Create invoice — credits after full payment') }}
+                        </x-filament::button>
+                    @elseif($transactionType === 'purchase')
+                        <x-filament::button type="button" disabled class="w-full">
+                            {{ __('Select a package first') }}
                         </x-filament::button>
                     @else
                         <x-filament::button type="submit" :disabled="!$studentId || !$courseId" class="w-full">

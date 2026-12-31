@@ -19,6 +19,8 @@ class CreditPackageSaleTest extends TestCase
 
     private function createPackageInvoice(): array
     {
+        config(['invoicing.accounting_enabled' => true]);
+
         $student = Student::factory()->create();
         $course = Course::factory()->create();
         $package = CreditPackage::query()->create([

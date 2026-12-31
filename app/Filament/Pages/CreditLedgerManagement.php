@@ -6,9 +6,11 @@ use App\Models\Course;
 use App\Models\CreditAccount;
 use App\Models\CreditPackage;
 use App\Models\Enrollment;
+use App\Models\Invoice;
 use App\Models\CreditTransaction;
 use App\Models\Student;
 use App\Services\CreditLedgerService;
+use App\Services\CreditPackageSaleService;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -87,6 +89,41 @@ class CreditLedgerManagement extends Page
         $this->resetValidation();
     }
 
+    public function createPackageInvoice(CreditPackageSaleService $sales): void
+    {
+        $this->validate([
+            'studentId' => ['required', 'integer', Rule::exists('students', 'id')],
+            'courseId' => ['required', 'integer', Rule::exists('courses', 'id')],
+            'packageId' => ['required', 'integer', Rule::exists('credit_packages', 'id')->where(fn ($query) => $query->where('is_active', true))],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        try {
+            $invoice = $sales->createInvoice(
+                Student::findOrFail($this->studentId),
+                Course::findOrFail($this->courseId),
+                CreditPackage::query()->where('is_active', true)->findOrFail($this->packageId),
+                $this->note,
+            );
+        } catch (InvalidArgumentException|LogicException|RuntimeException $exception) {
+            Notification::make()
+                ->title(__('Package invoice was not created'))
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->note = null;
+
+        Notification::make()
+            ->title(__('Package invoice created'))
+            ->body(__('Invoice :reference is awaiting full payment. Credits will be added only after it is fully paid.', ['reference' => $invoice->invoice_reference]))
+            ->success()
+            ->send();
+    }
+
     public function saveTransaction(CreditLedgerService $ledger): void
     {
         $this->validate([
@@ -101,6 +138,11 @@ class CreditLedgerManagement extends Page
 
         if ($this->transactionType === 'adjustment' && blank($this->note)) {
             $this->addError('note', __('A reason is required for a manual adjustment.'));
+            return;
+        }
+
+        if ($this->transactionType === 'purchase' && $this->packageId) {
+            $this->addError('packageId', __('Use Create invoice for package purchases. Credits are not granted until the invoice is fully paid.'));
             return;
         }
 

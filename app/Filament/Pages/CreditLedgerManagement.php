@@ -32,6 +32,12 @@ class CreditLedgerManagement extends Page
 
     public ?int $courseId = null;
 
+    public ?int $transferToStudentId = null;
+
+    public string $transferQuantity = '1.00';
+
+    public ?string $transferNote = null;
+
     public string $transactionType = 'purchase';
 
     public string $quantity = '10.00';
@@ -89,6 +95,53 @@ class CreditLedgerManagement extends Page
         }
 
         $this->resetValidation();
+    }
+
+    public function transferCredits(CreditLedgerService $ledger): void
+    {
+        $this->validate([
+            'studentId' => ['required', 'integer', Rule::exists('students', 'id')],
+            'courseId' => ['required', 'integer', Rule::exists('courses', 'id')],
+            'transferToStudentId' => ['required', 'integer', Rule::exists('students', 'id'), 'different:studentId'],
+            'transferQuantity' => ['required', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/'],
+            'transferNote' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $receiverEnrolled = Enrollment::query()
+            ->where('student_id', $this->transferToStudentId)
+            ->where('course_id', $this->courseId)
+            ->exists();
+        $receiverHasAccount = CreditAccount::query()
+            ->where('student_id', $this->transferToStudentId)
+            ->where('course_id', $this->courseId)
+            ->exists();
+        if (! $receiverEnrolled && ! $receiverHasAccount) {
+            $this->addError('transferToStudentId', __('The receiving student must be enrolled in this course or already have a credit account.'));
+            return;
+        }
+
+        try {
+            $result = $ledger->transfer(
+                Student::findOrFail($this->studentId),
+                Student::findOrFail($this->transferToStudentId),
+                Course::findOrFail($this->courseId),
+                $this->transferQuantity,
+                'manual-transfer:'.Str::uuid(),
+                $this->transferNote,
+            );
+        } catch (LogicException|InvalidArgumentException $exception) {
+            Notification::make()->title(__('Credit transfer was not recorded'))->body($exception->getMessage())->danger()->send();
+            return;
+        }
+
+        $this->transferToStudentId = null;
+        $this->transferQuantity = '1.00';
+        $this->transferNote = null;
+
+        Notification::make()
+            ->title(__('Credits transferred'))
+            ->body(__('Transfer :quantity completed. Both student ledgers were updated.', ['quantity' => $result->quantity]))
+            ->success()->send();
     }
 
     public function createPackageInvoice(CreditPackageSaleService $sales): void

@@ -17,8 +17,8 @@ class CreditLedgerService
     private const SCALE = 100;
 
     /**
-     * Add credits to a student's account. Supported types are purchase, gift,
-     * transfer_in, refund and adjustment.
+     * Add credits to a student's account. Transfer-in entries are only created
+     * through transfer(), so the paired sender debit cannot be bypassed.
      */
     public function grant(
         Student $student,
@@ -32,7 +32,7 @@ class CreditLedgerService
         ?int $sourceId = null,
         ?array $packageSnapshot = null,
     ): stdClass {
-        if (! in_array($type, ['purchase', 'gift', 'transfer_in', 'refund', 'adjustment'], true)) {
+        if (! in_array($type, ['purchase', 'gift', 'refund', 'adjustment'], true)) {
             throw new InvalidArgumentException('Unsupported credit grant type.');
         }
 
@@ -113,6 +113,158 @@ class CreditLedgerService
     }
 
     /**
+     * Transfer credits between two students for the same course.
+     * Both ledger entries and the transfer register are committed atomically.
+     */
+    public function transfer(
+        Student $fromStudent,
+        Student $toStudent,
+        Course $course,
+        string|int|float $quantity,
+        string $idempotencyKey,
+        ?string $note = null,
+    ): stdClass {
+        if ((int) $fromStudent->id === (int) $toStudent->id) {
+            throw new InvalidArgumentException('Credits cannot be transferred to the same student.');
+        }
+
+        $amount = $this->decimal($quantity);
+        if ($this->toMinorUnits($amount) <= 0) {
+            throw new InvalidArgumentException('Transfer quantity must be greater than zero.');
+        }
+        if (trim($idempotencyKey) === '' || strlen($idempotencyKey) > 80) {
+            throw new InvalidArgumentException('A transfer idempotency key of 1–80 characters is required.');
+        }
+
+        return DB::transaction(function () use ($fromStudent, $toStudent, $course, $amount, $idempotencyKey, $note): stdClass {
+            $existing = DB::table('credit_transfers')->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+            if ($existing) {
+                $sameRequest = (int) $existing->from_student_id === (int) $fromStudent->id
+                    && (int) $existing->to_student_id === (int) $toStudent->id
+                    && (int) $existing->course_id === (int) $course->id
+                    && $this->toMinorUnits((string) $existing->quantity) === $this->toMinorUnits($amount);
+                if (! $sameRequest) {
+                    throw new LogicException('The transfer idempotency key was already used for a different request.');
+                }
+
+                return $this->transferResult((int) $existing->id);
+            }
+
+            $now = now();
+            foreach ([$fromStudent, $toStudent] as $student) {
+                DB::table('credit_accounts')->insertOrIgnore([
+                    'student_id' => $student->id,
+                    'course_id' => $course->id,
+                    'balance' => '0.00',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            $fromAccountId = (int) DB::table('credit_accounts')
+                ->where('student_id', $fromStudent->id)->where('course_id', $course->id)->value('id');
+            $toAccountId = (int) DB::table('credit_accounts')
+                ->where('student_id', $toStudent->id)->where('course_id', $course->id)->value('id');
+
+            $transferId = DB::table('credit_transfers')->insertGetId([
+                'from_student_id' => $fromStudent->id,
+                'to_student_id' => $toStudent->id,
+                'course_id' => $course->id,
+                'from_credit_account_id' => $fromAccountId,
+                'to_credit_account_id' => $toAccountId,
+                'quantity' => $amount,
+                'idempotency_key' => $idempotencyKey,
+                'transfer_out_transaction_id' => null,
+                'transfer_in_transaction_id' => null,
+                'operator_id' => auth()->id(),
+                'note' => $note,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $out = $this->post(
+                $fromStudent, $course, '-'.$amount, 'transfer_out', $idempotencyKey.':out',
+                $note, null, 'credit_transfer', (int) $transferId,
+            );
+            $in = $this->post(
+                $toStudent, $course, $amount, 'transfer_in', $idempotencyKey.':in',
+                $note, null, 'credit_transfer', (int) $transferId,
+            );
+
+            DB::table('credit_transfers')->where('id', $transferId)->update([
+                'transfer_out_transaction_id' => $out->id,
+                'transfer_in_transaction_id' => $in->id,
+                'updated_at' => now(),
+            ]);
+
+            return $this->transferResult((int) $transferId);
+        }, 3);
+    }
+
+    /** Reverse both sides of a transfer together. The receiver must still hold the transferred credits. */
+    public function reverseTransfer(int $transferId, string $idempotencyKey, string $reason): stdClass
+    {
+        if (trim($idempotencyKey) === '' || strlen($idempotencyKey) > 80 || trim($reason) === '') {
+            throw new InvalidArgumentException('A transfer reversal key and reason are required.');
+        }
+
+        return DB::transaction(function () use ($transferId, $idempotencyKey, $reason): stdClass {
+            $transfer = DB::table('credit_transfers')->where('id', $transferId)->lockForUpdate()->first();
+            if (! $transfer) {
+                throw new InvalidArgumentException('Credit transfer not found.');
+            }
+            if ($transfer->reversed_at !== null) {
+                if ($transfer->reversal_idempotency_key !== $idempotencyKey) {
+                    throw new LogicException('This transfer has already been reversed with a different request key.');
+                }
+                return $this->transferResult($transferId);
+            }
+
+            // Reverse the receiver's incoming credits first. If they have already been spent,
+            // this fails before the sender's balance is changed; the transaction rolls back.
+            $incomingReversal = $this->reverse(
+                (int) $transfer->transfer_in_transaction_id,
+                $idempotencyKey.':undo-in',
+                $reason,
+            );
+            $outgoingReversal = $this->reverse(
+                (int) $transfer->transfer_out_transaction_id,
+                $idempotencyKey.':undo-out',
+                $reason,
+            );
+
+            DB::table('credit_transfers')->where('id', $transferId)->update([
+                'transfer_in_reversal_transaction_id' => $incomingReversal->id,
+                'transfer_out_reversal_transaction_id' => $outgoingReversal->id,
+                'reversal_idempotency_key' => $idempotencyKey,
+                'reversed_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $this->transferResult($transferId);
+        }, 3);
+    }
+
+    private function transferResult(int $transferId): stdClass
+    {
+        $transfer = DB::table('credit_transfers')->where('id', $transferId)->first();
+        if (! $transfer || ! $transfer->transfer_out_transaction_id || ! $transfer->transfer_in_transaction_id) {
+            throw new LogicException('The credit transfer is incomplete; no partial transfer is allowed.');
+        }
+
+        $transfer->transfer_out = DB::table('credit_transactions')->where('id', $transfer->transfer_out_transaction_id)->first();
+        $transfer->transfer_in = DB::table('credit_transactions')->where('id', $transfer->transfer_in_transaction_id)->first();
+        $transfer->transfer_out_reversal = $transfer->transfer_out_reversal_transaction_id
+            ? DB::table('credit_transactions')->where('id', $transfer->transfer_out_reversal_transaction_id)->first()
+            : null;
+        $transfer->transfer_in_reversal = $transfer->transfer_in_reversal_transaction_id
+            ? DB::table('credit_transactions')->where('id', $transfer->transfer_in_reversal_transaction_id)->first()
+            : null;
+
+        return $transfer;
+    }
+
+    /**
      * Reverse an original transaction with an opposite ledger entry.
      * The original row is never edited or deleted.
      */
@@ -126,6 +278,10 @@ class CreditLedgerService
 
             if (! $original) {
                 throw new InvalidArgumentException('Credit transaction not found.');
+            }
+
+            if (in_array($original->type, ['transfer_out', 'transfer_in'], true)) {
+                throw new LogicException('Transfer entries must be reversed as a paired transfer operation.');
             }
 
             if ($original->reversal_of_id !== null) {
@@ -350,7 +506,8 @@ class CreditLedgerService
             throw new InvalidArgumentException('A non-zero quantity and an idempotency key of 1–100 characters are required.');
         }
 
-        if (($type === 'consume' && $quantityMinor >= 0) || (! in_array($type, ['consume', 'adjustment'], true) && $quantityMinor <= 0)) {
+        if ((in_array($type, ['consume', 'transfer_out'], true) && $quantityMinor >= 0)
+            || (! in_array($type, ['consume', 'transfer_out', 'adjustment'], true) && $quantityMinor <= 0)) {
             throw new InvalidArgumentException('The quantity sign does not match the transaction type.');
         }
 

@@ -34,6 +34,36 @@
                 </div>
             </x-filament::section>
 
+            @if($studentId && $courseId)
+                <x-filament::section>
+                    <x-slot name="heading">{{ __('Transfer credits to another student') }}</x-slot>
+                    <form wire:submit="transferCredits" class="space-y-3">
+                        <div>
+                            <label class="mb-1 block text-sm font-medium">{{ __('Receiving student') }}</label>
+                            <select wire:model="transferToStudentId" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800">
+                                <option value="">{{ __('Select receiving student') }}</option>
+                                @foreach($students->where('id', '!=', $studentId) as $student)
+                                    <option value="{{ $student->id }}">{{ $student->name }} (ID: {{ $student->id }})</option>
+                                @endforeach
+                            </select>
+                            @error('transferToStudentId') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-sm font-medium">{{ __('Credits to transfer') }}</label>
+                            <input type="number" min="0.01" max="99999999.99" step="0.01" wire:model="transferQuantity" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800">
+                            @error('transferQuantity') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
+                        </div>
+                        <div>
+                            <label class="mb-1 block text-sm font-medium">{{ __('Transfer reason / note') }}</label>
+                            <textarea wire:model="transferNote" rows="2" maxlength="1000" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800"></textarea>
+                            @error('transferNote') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
+                        </div>
+                        <p class="text-xs text-gray-500">{{ __('The sender and receiver must be different students in this course. Both ledger entries are recorded together; a transfer cannot create credits.') }}</p>
+                        <x-filament::button type="submit" :disabled="!$studentId || !$courseId" class="w-full">{{ __('Transfer credits') }}</x-filament::button>
+                    </form>
+                </x-filament::section>
+            @endif
+
             <x-filament::section>
                 <x-slot name="heading">{{ __('Record a credit transaction') }}</x-slot>
                 <form wire:submit="saveTransaction" class="space-y-4">

@@ -116,3 +116,27 @@ Financial definitions are intentionally separate:
 - Course credit overview shows accounts with balances, distinct students, net credit consumption during the period, and current balances.
 
 The dashboard is restricted to users with the existing `reports.view` permission. CSV export uses UTF-8 with BOM for spreadsheet compatibility. It does not yet provide per-teacher profitability, student lifetime value, renewal rate, or full cash allocation by course for ordinary (non-package) invoices.
+
+
+## Student-to-student credit transfers
+
+The Credit Ledger page now supports transferring credits between two different students within the selected course:
+- The sender must have enough available credits; transfers cannot create credits or make a balance negative.
+- One transfer register row links the sender and receiver, course, quantity, operator, reason, and both ledger transaction IDs.
+- The sender receives a negative `transfer_out` entry and the receiver receives a positive `transfer_in` entry. Both entries and the transfer register are written in one database transaction.
+- A stable transfer idempotency key prevents duplicate transfers on retries. Reusing the key for a different student, course, or quantity is rejected.
+- The receiving student must already be enrolled in the selected course or have an existing credit account.
+- A transfer can only be reversed as a pair. The receiver's incoming credits are reversed first; if the receiver has already spent them, the reversal is blocked and the sender is not credited back. Individual transfer ledger rows cannot be reversed independently.
+- The source account's earlier purchase, attendance, and consumption history is not rewritten. Transfers are separate from cash refunds and package-sale reversals.
+- This first transfer workflow is same-course only. Cross-course conversion, transfer fees, and transfer approval workflows are not implemented.
+
+
+## Student business analysis
+
+The Reports > Student Business Analysis page provides an all-time profile for one selected student:
+- Financial totals include the student's own non-canceled package-sale and enrollment invoice lines. If an invoice contains lines for multiple students or products, its payments and refunds are allocated pro rata by each student's line value. This is an estimate because the source application does not allocate each payment to individual invoice lines. Invoice issue value, allocated cash received, allocated cash refunded, net paid, and current receivable are kept separate.
+- Enrollment counts and first/most-recent enrollment dates are based on the student's enrollment records. The active count uses Academico enrollment status IDs 1 and 2.
+- Credit activity separates purchased, gifted, net consumed, transferred in/out, and net manual adjustments. Reversals are netted against their original transaction type.
+- Current credit balance is the live sum of the student's course accounts. Course-level balances are listed separately.
+- Gross package credits originally issued count package-sale records that have a linked purchase transaction, including sales later placed in review or reversed; this is a historical gross figure, not the student's current package balance.
+- Financial totals cover only invoices linked to the student through the two supported paths above. Other invoice types not linked through an enrollment line or credit-package sale are not attributed to the student by this report. Receivable and credit balances are current snapshots.

@@ -98,8 +98,8 @@ class BusinessReportService
                                     ->where('original.type', 'consume');
                             });
                     })
-                    ->select('credit_account_id')
-                    ->selectRaw('SUM(CASE WHEN credit_transactions.type = \'consume\' THEN -credit_transactions.quantity ELSE -credit_transactions.quantity END) AS consumed')
+                    ->select('credit_transactions.credit_account_id')
+                    ->selectRaw('SUM(-credit_transactions.quantity) AS consumed')
                     ->groupBy('credit_account_id'),
                 'usage',
                 fn ($join) => $join->on('usage.credit_account_id', '=', 'credit_accounts.id')

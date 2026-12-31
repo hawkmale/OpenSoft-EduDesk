@@ -43,7 +43,7 @@ class CreditPackageSaleService
                 'invoice_type_id' => $invoiceType->id,
                 'date' => now()->toDateString(),
                 'client_name' => $student->name,
-                'client_idnumber' => $student->id,
+                'client_idnumber' => null,
                 'client_email' => $student->email,
                 'client_phone' => null,
             ]);

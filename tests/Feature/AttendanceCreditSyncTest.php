@@ -85,6 +85,34 @@ class AttendanceCreditSyncTest extends TestCase
         $this->assertSame(4, \DB::table('credit_transactions')->count());
     }
 
+    public function test_present_attendance_is_saved_as_an_exception_when_balance_is_empty_and_retried_after_top_up(): void
+    {
+        [$student, $course, $event] = $this->attendanceFixture();
+        $ledger = app(CreditLedgerService::class);
+
+        $attendance = Attendance::create([
+            'student_id' => $student->id,
+            'event_id' => $event->id,
+            'attendance_type_id' => 1,
+        ]);
+
+        $this->assertSame('0.00', $ledger->balance($student, $course));
+        $this->assertDatabaseHas('credit_exceptions', [
+            'attendance_id' => $attendance->id,
+            'status' => 'open',
+            'reason' => 'Insufficient credit balance',
+        ]);
+
+        $ledger->grant($student, $course, '2', 'purchase', 'top-up-after-attendance');
+        $attendance->save();
+
+        $this->assertSame('1.00', $ledger->balance($student, $course));
+        $this->assertDatabaseHas('credit_exceptions', [
+            'attendance_id' => $attendance->id,
+            'status' => 'resolved',
+        ]);
+    }
+
     public function test_late_excused_absence_and_unexcused_absence_do_not_consume_credits(): void
     {
         foreach ([2, 3, 4] as $typeId) {

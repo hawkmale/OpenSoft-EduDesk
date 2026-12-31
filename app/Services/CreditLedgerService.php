@@ -181,20 +181,63 @@ class CreditLedgerService
 
             if ((int) $attendance->attendance_type_id === 1) {
                 if ($state->active_transaction_id === null) {
-                    $transaction = $this->consume(
-                        $attendance->student,
-                        $course,
-                        '1.00',
-                        'attendance:'.$attendance->id.':consume:'.(string) \Illuminate\Support\Str::uuid(),
-                        'Automatic deduction: present attendance',
-                        'attendance',
-                        (int) $attendance->id,
-                    );
+                    DB::table('credit_accounts')->insertOrIgnore([
+                        'student_id' => $attendance->student->id,
+                        'course_id' => $course->id,
+                        'balance' => '0.00',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+
+                    $accountId = DB::table('credit_accounts')
+                        ->where('student_id', $attendance->student->id)
+                        ->where('course_id', $course->id)
+                        ->value('id');
+
+                    try {
+                        $transaction = $this->consume(
+                            $attendance->student,
+                            $course,
+                            '1.00',
+                            'attendance:'.$attendance->id.':consume:'.(string) \Illuminate\Support\Str::uuid(),
+                            'Automatic deduction: present attendance',
+                            'attendance',
+                            (int) $attendance->id,
+                        );
+                    } catch (LogicException $exception) {
+                        if ($exception->getMessage() !== 'Insufficient credit balance.') {
+                            throw $exception;
+                        }
+
+                        DB::table('credit_exceptions')->updateOrInsert(
+                            ['attendance_id' => $attendance->id],
+                            [
+                                'credit_account_id' => $accountId,
+                                'requested_quantity' => '1.00',
+                                'reason' => 'Insufficient credit balance',
+                                'status' => 'open',
+                                'resolved_at' => null,
+                                'created_at' => $now,
+                                'updated_at' => $now,
+                            ],
+                        );
+
+                        return;
+                    }
 
                     DB::table('attendance_credit_states')
                         ->where('id', $state->id)
                         ->update([
                             'active_transaction_id' => $transaction->id,
+                            'updated_at' => now(),
+                        ]);
+
+                    DB::table('credit_exceptions')
+                        ->where('attendance_id', $attendance->id)
+                        ->where('status', 'open')
+                        ->update([
+                            'status' => 'resolved',
+                            'resolved_at' => now(),
                             'updated_at' => now(),
                         ]);
                 }

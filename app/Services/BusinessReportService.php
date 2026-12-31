@@ -72,11 +72,12 @@ class BusinessReportService
             ->sum('amount_minor');
 
         $creditRows = DB::table('credit_transactions')
-            ->whereBetween('created_at', [$start, $end])
-            ->select('type')
-            ->selectRaw('SUM(CASE WHEN quantity > 0 THEN quantity ELSE 0 END) AS granted')
-            ->selectRaw('SUM(CASE WHEN quantity < 0 THEN -quantity ELSE 0 END) AS consumed')
-            ->groupBy('type')
+            ->leftJoin('credit_transactions as original', 'original.id', '=', 'credit_transactions.reversal_of_id')
+            ->whereBetween('credit_transactions.created_at', [$start, $end])
+            ->select('credit_transactions.type')
+            ->selectRaw('SUM(CASE WHEN credit_transactions.type <> \'reversal\' AND credit_transactions.quantity > 0 THEN credit_transactions.quantity ELSE 0 END) AS granted')
+            ->selectRaw('SUM(CASE WHEN credit_transactions.type = \'consume\' THEN -credit_transactions.quantity WHEN credit_transactions.type = \'reversal\' AND original.type = \'consume\' THEN -credit_transactions.quantity ELSE 0 END) AS consumed')
+            ->groupBy('credit_transactions.type')
             ->get();
 
         $granted = (float) $creditRows->sum('granted');
@@ -88,10 +89,17 @@ class BusinessReportService
             ->leftJoin('students', 'students.id', '=', 'credit_accounts.student_id')
             ->leftJoinSub(
                 DB::table('credit_transactions')
-                    ->where('type', 'consume')
-                    ->whereBetween('created_at', [$start, $end])
+                    ->leftJoin('credit_transactions as original', 'original.id', '=', 'credit_transactions.reversal_of_id')
+                    ->whereBetween('credit_transactions.created_at', [$start, $end])
+                    ->where(function ($query): void {
+                        $query->where('credit_transactions.type', 'consume')
+                            ->orWhere(function ($reversals): void {
+                                $reversals->where('credit_transactions.type', 'reversal')
+                                    ->where('original.type', 'consume');
+                            });
+                    })
                     ->select('credit_account_id')
-                    ->selectRaw('SUM(-quantity) AS consumed')
+                    ->selectRaw('SUM(CASE WHEN credit_transactions.type = \'consume\' THEN -credit_transactions.quantity ELSE -credit_transactions.quantity END) AS consumed')
                     ->groupBy('credit_account_id'),
                 'usage',
                 fn ($join) => $join->on('usage.credit_account_id', '=', 'credit_accounts.id')

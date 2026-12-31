@@ -119,6 +119,32 @@ class CreditLedgerServiceTest extends TestCase
         $ledger->grant($student, $course, '1.005', 'gift', 'too-precise');
     }
 
+    public function test_signed_manual_adjustments_are_recorded_and_cannot_overdraw(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+        $ledger = app(CreditLedgerService::class);
+
+        $ledger->grant($student, $course, '5', 'purchase', 'adjustment-start');
+        $debit = $ledger->adjust($student, $course, '-1.50', 'manual-adjust-debit', 'Correct duplicate credit');
+        $credit = $ledger->adjust($student, $course, '0.25', 'manual-adjust-credit', 'Small goodwill correction');
+
+        $this->assertSame('-1.50', $debit->quantity);
+        $this->assertSame('3.50', $debit->balance_after);
+        $this->assertSame('0.25', $credit->quantity);
+        $this->assertSame('3.75', $ledger->balance($student, $course));
+
+        $this->expectException(LogicException::class);
+        $ledger->adjust($student, $course, '-4', 'manual-adjust-overdraw', 'Invalid debit');
+    }
+
+    public function test_manual_adjustment_requires_a_reason(): void
+    {
+        [$student, $course] = $this->studentAndCourse();
+
+        $this->expectException(InvalidArgumentException::class);
+        app(CreditLedgerService::class)->adjust($student, $course, '1', 'adjust-no-reason', ' ');
+    }
+
     public function test_zero_quantity_is_rejected(): void
     {
         [$student, $course] = $this->studentAndCourse();

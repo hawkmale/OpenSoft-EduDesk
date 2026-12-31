@@ -140,3 +140,8 @@ The Reports > Student Business Analysis page provides an all-time profile for on
 - Current credit balance is the live sum of the student's course accounts. Course-level balances are listed separately.
 - Gross package credits originally issued count package-sale records that have a linked purchase transaction, including sales later placed in review or reversed; this is a historical gross figure, not the student's current package balance.
 - Financial totals cover only invoices linked to the student through the two supported paths above. Other invoice types not linked through an enrollment line or credit-package sale are not attributed to the student by this report. Receivable and credit balances are current snapshots.
+
+
+## Feature test coverage status
+
+The branch defines 43 feature test methods across six test files: 16 ledger, 4 attendance synchronization, 10 package-sale/refund, 4 business reporting, 7 credit transfer, and 2 student business analysis tests. These are authored test cases only; execution, migration validation, Pint, SQLite concurrency, and MariaDB tenancy checks remain pending CI and local PHP 8.5 validation.

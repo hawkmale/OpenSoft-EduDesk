@@ -220,7 +220,10 @@ class Invoice extends Model
 
     public function paidInCents(): int
     {
-        return (int) $this->payments->sum(fn (Payment $payment): int => $payment->valueInCents());
+        $payments = (int) $this->payments()->sum('value');
+        $refunds = (int) DB::table('payment_refunds')->where('invoice_id', $this->id)->sum('amount_minor');
+
+        return $payments - $refunds;
     }
 
     /**
@@ -231,11 +234,20 @@ class Invoice extends Model
     {
         $total = (int) $this->invoiceDetails()->get()->sum(fn (InvoiceDetail $invoiceDetail): int => $invoiceDetail->totalInCents());
 
-        $paid = (int) $this->payments()
-            ->when($ignoredPayment?->exists, fn ($query) => $query->whereKeyNot($ignoredPayment->id))
-            ->sum('value');
+        $payments = $this->payments()
+            ->when($ignoredPayment?->exists, fn ($query) => $query->whereKeyNot($ignoredPayment->id));
 
-        return $total - $paid;
+        $paid = (int) $payments->sum('value');
+        $refunds = (int) DB::table('payment_refunds')
+            ->where('invoice_id', $this->id)
+            ->when($ignoredPayment?->exists, fn ($query) => $query->where('payment_id', '<>', $ignoredPayment->id))
+            ->sum('amount_minor');
+
+        $refundedOnIgnoredPayment = $ignoredPayment?->exists
+            ? (int) DB::table('payment_refunds')->where('payment_id', $ignoredPayment->id)->sum('amount_minor')
+            : 0;
+
+        return $total - $paid + $refunds + $refundedOnIgnoredPayment;
     }
 
     public function getBalanceAttribute(): float

@@ -13,6 +13,8 @@ use Filament\Pages\Page;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use LogicException;
+use InvalidArgumentException;
 use InvalidArgumentException;
 use LogicException;
 
@@ -81,26 +83,34 @@ class CreditLedgerManagement extends Page
         $student = Student::findOrFail($this->studentId);
         $course = Course::findOrFail($this->courseId);
 
-        if ($this->transactionType === 'purchase' || $this->transactionType === 'gift') {
-            $packageId = null;
-            $ledger->grant(
-                $student,
-                $course,
-                $this->quantity,
-                $this->transactionType,
-                'manual:'.Str::uuid(),
-                $this->note,
-                $packageId,
-            );
-        } else {
-            $amount = $this->adjustmentDirection === 'deduct' ? '-'.$this->quantity : $this->quantity;
-            $ledger->adjust(
-                $student,
-                $course,
-                $amount,
-                'manual:'.Str::uuid(),
-                $this->note,
-            );
+        try {
+            if ($this->transactionType === 'purchase' || $this->transactionType === 'gift') {
+                $ledger->grant(
+                    $student,
+                    $course,
+                    $this->quantity,
+                    $this->transactionType,
+                    'manual:'.Str::uuid(),
+                    $this->note,
+                );
+            } else {
+                $amount = $this->adjustmentDirection === 'deduct' ? '-'.$this->quantity : $this->quantity;
+                $ledger->adjust(
+                    $student,
+                    $course,
+                    $amount,
+                    'manual:'.Str::uuid(),
+                    (string) $this->note,
+                );
+            }
+        } catch (LogicException|InvalidArgumentException $exception) {
+            Notification::make()
+                ->title(__('Credit transaction was not recorded'))
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
         }
 
         $this->quantity = '10.00';

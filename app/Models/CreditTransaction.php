@@ -4,10 +4,22 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 class CreditTransaction extends Model
 {
     protected $guarded = ['id'];
+
+    protected static function booted(): void
+    {
+        static::updating(function (): never {
+            throw new LogicException('Credit ledger transactions are immutable. Append a reversal instead.');
+        });
+
+        static::deleting(function (): never {
+            throw new LogicException('Credit ledger transactions cannot be deleted.');
+        });
+    }
 
     protected function casts(): array
     {

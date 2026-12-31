@@ -43,7 +43,7 @@ The Filament administration page `CreditLedgerManagement` is auto-discovered und
 
 Available operations:
 - Select a student and course; courses are filtered to active enrollments plus courses with an existing credit account.
-- Record a purchase/top-up by credit quantity, with an optional note.
+- Create an invoice for an active credit package; credits are granted only after the invoice is fully paid.
 - Record gift credits.
 - Record positive or negative manual adjustments; a reason is mandatory and a debit cannot make the balance negative.
 - View the current balance and the latest 50 append-only transactions.
@@ -62,12 +62,12 @@ Ledger integrity safeguards:
 
 The Settings > Credit Packages resource lets an institution administrator create and edit packages with a name, included credit quantity, list price, optional validity days, and active/inactive status. Package records live in the tenant's application database, following the existing tenant database switch.
 
-When a package is selected for a purchase credit entry:
+When a package is selected for an invoice-backed purchase:
 - The package must be active.
 - The granted credit quantity must exactly match the package definition.
 - The transaction stores a snapshot of the package name, list price in minor currency units, and configured currency code.
 - Reversals retain the same package snapshot.
-- The package list price is reference data only. This flow records credits; it does not accept money, create a receipt, or reconcile a payment.
+- The package list price is reference data for the invoice-first sale workflow; the package administration form itself does not collect money.
 - Validity days are currently descriptive metadata; automatic expiry enforcement is not implemented.
 - Package deletion is intentionally not offered, and the transaction foreign key protects packages referenced by historical ledger rows.
 
@@ -86,7 +86,7 @@ The Credit Ledger page now offers an invoice-first workflow for a selected activ
 - Package changes or deactivation after invoice issue do not change the invoice snapshot or block credit issuance for that already-issued invoice.
 - If a paid invoice later becomes unpaid/partially paid or is canceled, the sale is marked `review_required`; the ledger is deliberately not reversed automatically because some of those credits may already have been consumed. Staff see a warning in the Credit Ledger page.
 - This workflow requires at least one configured invoice type and a positive package price. Free credits should be recorded as gifts, not as zero-value package invoices.
-- The current implementation does not yet provide a dedicated refund/reversal approval screen. A `review_required` case must be reconciled by an authorized operator before any cash refund or credit reversal.
+- A `review_required` package sale can be reversed from the Credit Ledger page with a mandatory reason, provided the remaining balance can cover the reversal. Cash refunds are recorded separately through the invoice payment refund action.
 
 
 ## Payment refund register

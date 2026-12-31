@@ -49,3 +49,10 @@ Available operations:
 - View the current balance and the latest 50 append-only transactions.
 
 Important boundary: this page records credit quantities and ledger notes. It is not yet a cash register, invoice, receipt, payment reconciliation, or refund workflow. Those must be implemented separately so money amounts and credit quantities cannot be conflated.
+
+
+Ledger integrity safeguards:
+- Credit account and credit transaction Eloquent models are read-only outside the ledger service.
+- Credit transaction updates and deletes are rejected; corrections must append reversal entries.
+- Manual account debits are recorded as signed adjustment entries and cannot overdraw the account.
+- Non-present attendance that has never affected the ledger does not receive a financial-state row, so unrelated historical attendance deletion is not blocked. Once an attendance has created a ledger state or exception, its audit link is retained.

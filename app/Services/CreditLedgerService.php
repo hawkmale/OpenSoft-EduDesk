@@ -78,6 +78,35 @@ class CreditLedgerService
     }
 
     /**
+     * Record a signed manual balance adjustment with an auditable reason.
+     */
+    public function adjust(
+        Student $student,
+        Course $course,
+        string|int|float $quantity,
+        string $idempotencyKey,
+        string $reason,
+    ): stdClass {
+        $amount = $this->decimal($quantity);
+
+        if ($this->toMinorUnits($amount) === 0 || trim($reason) === '') {
+            throw new InvalidArgumentException('A non-zero adjustment and a reason are required.');
+        }
+
+        return $this->post(
+            $student,
+            $course,
+            $amount,
+            'adjustment',
+            $idempotencyKey,
+            $reason,
+            null,
+            'manual_adjustment',
+            null,
+        );
+    }
+
+    /**
      * Reverse an original transaction with an opposite ledger entry.
      * The original row is never edited or deleted.
      */
@@ -304,7 +333,7 @@ class CreditLedgerService
             throw new InvalidArgumentException('A non-zero quantity and an idempotency key of 1–100 characters are required.');
         }
 
-        if (($type === 'consume' && $quantityMinor >= 0) || ($type !== 'consume' && $quantityMinor <= 0)) {
+        if (($type === 'consume' && $quantityMinor >= 0) || (! in_array($type, ['consume', 'adjustment'], true) && $quantityMinor <= 0)) {
             throw new InvalidArgumentException('The quantity sign does not match the transaction type.');
         }
 

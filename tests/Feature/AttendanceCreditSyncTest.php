@@ -127,6 +127,7 @@ class AttendanceCreditSyncTest extends TestCase
             ]);
 
             $this->assertSame('3.00', $ledger->balance($student, $course));
+            $this->assertDatabaseCount('attendance_credit_states', 0);
             $this->assertSame(1, \DB::table('credit_transactions')
                 ->where('credit_account_id', \DB::table('credit_accounts')
                     ->where('student_id', $student->id)

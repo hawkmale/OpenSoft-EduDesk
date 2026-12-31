@@ -104,6 +104,12 @@
                         <div class="mb-4 rounded-lg border border-warning-300 bg-warning-50 p-3 text-sm text-warning-800 dark:border-warning-700 dark:bg-warning-950 dark:text-warning-200">
                             {{ __('One or more invoices were changed after credits were granted. Review the payment history and remaining credit balance before issuing any refund or reversal. No automatic credit reversal was made.') }}
                         </div>
+                        <div class="mb-4">
+                            <label class="mb-1 block text-sm font-medium">{{ __('Reason for credit reversal') }}</label>
+                            <textarea wire:model="reviewReason" rows="2" maxlength="1000" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800"></textarea>
+                            @error('reviewReason') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
+                            <p class="mt-1 text-xs text-gray-500">{{ __('A reversal is allowed only if the remaining balance can cover the original credit grant. It does not refund cash.') }}</p>
+                        </div>
                     @endif
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-sm">
@@ -127,6 +133,11 @@
                                             </span>
                                             @if($sale->review_note)
                                                 <p class="mt-1 text-xs text-gray-500">{{ $sale->review_note }}</p>
+                                            @endif
+                                            @if($sale->status === 'review_required')
+                                                <x-filament::button size="xs" color="danger" class="mt-2" wire:click="reversePackageSale({{ $sale->id }})" wire:confirm="{{ __('Reverse this package credit grant? This does not refund the payment.') }}">
+                                                    {{ __('Reverse credits') }}
+                                                </x-filament::button>
                                             @endif
                                         </td>
                                     </tr>

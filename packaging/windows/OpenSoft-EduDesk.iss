@@ -14,7 +14,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
-OutputDir=dist\installer
+OutputDir=..\..\dist\installer
 OutputBaseFilename=OpenSoft-EduDesk-Setup
 Compression=lzma2
 SolidCompression=yes
@@ -30,12 +30,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "dist\app\*"; DestDir: "{app}\app"; Excludes: ".env,database\database.sqlite,storage\logs\*,bootstrap\cache\*.php"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "dist\app\.env"; DestDir: "{app}\app"; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "dist\app\database\database.sqlite"; DestDir: "{app}\app\database"; Flags: onlyifdoesntexist uninsneveruninstall
-Source: "dist\php\*"; DestDir: "{app}\runtime\php"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "dist\OpenSoft-EduDesk.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "packaging\windows\README-Windows-Test.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\app\*"; DestDir: "{app}\app"; Excludes: ".env,database\database.sqlite,storage\logs\*,bootstrap\cache\*.php"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\dist\app\.env"; DestDir: "{app}\app"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\..\dist\app\database\database.sqlite"; DestDir: "{app}\app\database"; Flags: onlyifdoesntexist uninsneveruninstall
+Source: "..\..\dist\php\*"; DestDir: "{app}\runtime\php"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\dist\OpenSoft-EduDesk.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "README-Windows-Test.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

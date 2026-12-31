@@ -41,6 +41,15 @@ class Invoice extends Model
         'date' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::updated(function (Invoice $invoice): void {
+            if ($invoice->wasChanged('status')) {
+                app(\App\Services\CreditPackageSaleService::class)->syncInvoice($invoice);
+            }
+        });
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()->logUnguarded();

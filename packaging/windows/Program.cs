@@ -79,10 +79,9 @@ internal sealed class LauncherForm : Form
 
             await Task.Run(InitializeEnvironment);
             SetStatus("Applying database updates...");
+            await RunArtisanAsync("migrate", "--force");
             if (_freshDatabase)
-                await RunArtisanAsync("migrate", "--force", "--seed");
-            else
-                await RunArtisanAsync("migrate", "--force");
+                await RunArtisanAsync("db:seed", "--class=WindowsPreviewSeeder", "--force");
 
             SetStatus("Starting local web server...");
             var start = new ProcessStartInfo

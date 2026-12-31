@@ -2,12 +2,15 @@
 
 namespace App\Providers;
 
+use App\Events\AttendanceSavedEvent;
+use App\Listeners\SyncAttendanceCredit;
 use App\Services\CourseEventScheduler;
 use App\Services\Settings;
 use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Table;
 use Illuminate\Database\QueryException;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
@@ -31,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(AttendanceSavedEvent::class, SyncAttendanceCredit::class);
+
         $this->applySettings();
 
         $this->registerGates();

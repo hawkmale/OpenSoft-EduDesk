@@ -100,7 +100,7 @@ class BusinessReportService
                     })
                     ->select('credit_transactions.credit_account_id')
                     ->selectRaw('SUM(-credit_transactions.quantity) AS consumed')
-                    ->groupBy('credit_account_id'),
+                    ->groupBy('credit_transactions.credit_account_id'),
                 'usage',
                 fn ($join) => $join->on('usage.credit_account_id', '=', 'credit_accounts.id')
             )

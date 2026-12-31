@@ -68,7 +68,7 @@ class CreditLedgerManagement extends Page
             'studentId' => ['required', 'integer', Rule::exists('students', 'id')],
             'courseId' => ['required', 'integer', Rule::exists('courses', 'id')],
             'transactionType' => ['required', Rule::in(['purchase', 'gift', 'adjustment'])],
-            'quantity' => ['required', 'regex:/^\\d{1,8}(?:\\.\\d{1,2})?$/'],
+            'quantity' => ['required', 'regex:/^\d{1,8}(?:\.\d{1,2})?$/'],
             'adjustmentDirection' => ['required', Rule::in(['add', 'deduct'])],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
@@ -132,7 +132,7 @@ class CreditLedgerManagement extends Page
             ->when($this->studentId, function ($query): void {
                 $query->where(function ($courses): void {
                     $courses->whereHas('enrollments', fn ($enrollments) => $enrollments->where('student_id', $this->studentId))
-                        ->orWhereIn('id', \\Illuminate\\Support\\Facades\\DB::table('credit_accounts')->select('course_id')->where('student_id', $this->studentId));
+                        ->orWhereIn('id', \Illuminate\Support\Facades\DB::table('credit_accounts')->select('course_id')->where('student_id', $this->studentId));
                 });
             })
             ->orderBy('name')
@@ -160,7 +160,6 @@ class CreditLedgerManagement extends Page
         return [
             'students' => $students,
             'courses' => $courses,
-            'packages' => \App\Models\CreditPackage::query()->where('is_active', true)->orderBy('name')->get(),
             'account' => $account,
             'transactions' => $transactions,
         ];

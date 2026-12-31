@@ -194,8 +194,8 @@ class CreditLedgerManagement extends Page
             return;
         }
 
-        if ($this->transactionType === 'purchase' && $this->packageId) {
-            $this->addError('packageId', __('Use Create invoice for package purchases. Credits are not granted until the invoice is fully paid.'));
+        if ($this->transactionType === 'purchase') {
+            $this->addError('packageId', __('All package purchases must be invoiced. Select a package and create an invoice; use Gift credits for complimentary credits.'));
             return;
         }
 

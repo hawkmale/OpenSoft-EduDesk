@@ -42,6 +42,8 @@ class CreditLedgerManagement extends Page
 
     public ?string $note = null;
 
+    public ?string $reviewReason = null;
+
     public static function canAccess(): bool
     {
         return auth()->user()?->can('enrollments.edit') ?? false;
@@ -120,6 +122,57 @@ class CreditLedgerManagement extends Page
         Notification::make()
             ->title(__('Package invoice created'))
             ->body(__('Invoice :reference is awaiting full payment. Credits will be added only after it is fully paid.', ['reference' => $invoice->invoice_reference]))
+            ->success()
+            ->send();
+    }
+
+    public function reversePackageSale(int $saleId, CreditLedgerService $ledger): void
+    {
+        $this->validate([
+            'reviewReason' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+
+        try {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($saleId, $ledger): void {
+                $sale = \Illuminate\Support\Facades\DB::table('credit_package_sales')
+                    ->where('id', $saleId)
+                    ->where('student_id', $this->studentId)
+                    ->where('course_id', $this->courseId)
+                    ->where('status', 'review_required')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $sale || ! $sale->credit_transaction_id) {
+                    throw new InvalidArgumentException('This package sale is not eligible for a credit reversal.');
+                }
+
+                $ledger->reverse(
+                    (int) $sale->credit_transaction_id,
+                    'package-sale-reversal:'.$sale->id,
+                    $this->reviewReason,
+                );
+
+                \Illuminate\Support\Facades\DB::table('credit_package_sales')->where('id', $sale->id)->update([
+                    'status' => 'reversed',
+                    'review_note' => $this->reviewReason,
+                    'updated_at' => now(),
+                ]);
+            }, 3);
+        } catch (LogicException|InvalidArgumentException $exception) {
+            Notification::make()
+                ->title(__('Credit reversal was not recorded'))
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->reviewReason = null;
+
+        Notification::make()
+            ->title(__('Package credits reversed'))
+            ->body(__('The reversal was added to the immutable credit ledger. Cash refunds must be recorded separately.'))
             ->success()
             ->send();
     }

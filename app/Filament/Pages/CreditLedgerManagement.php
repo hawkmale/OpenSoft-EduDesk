@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Course;
 use App\Models\CreditAccount;
+use App\Models\Enrollment;
 use App\Models\CreditTransaction;
 use App\Models\Student;
 use App\Services\CreditLedgerService;
@@ -80,6 +81,20 @@ class CreditLedgerManagement extends Page
 
         $student = Student::findOrFail($this->studentId);
         $course = Course::findOrFail($this->courseId);
+
+        $hasEnrollment = Enrollment::query()
+            ->where('student_id', $student->id)
+            ->where('course_id', $course->id)
+            ->exists();
+        $hasExistingAccount = CreditAccount::query()
+            ->where('student_id', $student->id)
+            ->where('course_id', $course->id)
+            ->exists();
+
+        if (! $hasEnrollment && ! $hasExistingAccount) {
+            $this->addError('courseId', __('The selected student is not enrolled in this course and has no credit account.'));
+            return;
+        }
 
         try {
             if ($this->transactionType === 'purchase' || $this->transactionType === 'gift') {

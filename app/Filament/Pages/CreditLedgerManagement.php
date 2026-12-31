@@ -6,7 +6,6 @@ use App\Models\Course;
 use App\Models\CreditAccount;
 use App\Models\CreditPackage;
 use App\Models\Enrollment;
-use App\Models\Invoice;
 use App\Models\CreditTransaction;
 use App\Models\Student;
 use App\Services\CreditLedgerService;

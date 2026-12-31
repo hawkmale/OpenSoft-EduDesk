@@ -9,6 +9,8 @@ use App\Models\Payment;
 use App\Models\Student;
 use App\Services\CreditLedgerService;
 use App\Services\CreditPackageSaleService;
+use App\Services\PaymentRefundService;
+use LogicException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -169,6 +171,68 @@ class CreditPackageSaleTest extends TestCase
             'invoice_id' => $invoice->id,
             'status' => 'cancelled',
         ]);
+    }
+
+    public function test_partial_cash_refund_preserves_payment_and_recalculates_invoice_balance(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+
+        $payment = Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        $refund = app(PaymentRefundService::class)->record(
+            $payment,
+            '5.00',
+            'Customer canceled part of the package',
+            'Bank transfer',
+            'BANK-REF-001',
+            now()->toDateString(),
+            'refund-test-partial-1',
+        );
+
+        $this->assertSame(500, $refund->amount_minor);
+        $this->assertDatabaseHas('payments', ['id' => $payment->id, 'value' => 250000]);
+        $this->assertSame(249500, $invoice->fresh()->paidInCents());
+        $this->assertSame(500, $invoice->fresh()->remainingInCents());
+        $this->assertSame('partially_paid', $invoice->fresh()->status);
+        $this->assertDatabaseHas('credit_package_sales', [
+            'invoice_id' => $invoice->id,
+            'status' => 'review_required',
+        ]);
+        $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
+    }
+
+    public function test_refund_idempotency_prevents_duplicate_cash_refund_records(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+        $payment = Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        $service = app(PaymentRefundService::class);
+        $first = $service->record($payment, '10.00', 'Duplicate request protection', idempotencyKey: 'refund-idempotency-1');
+        $second = $service->record($payment, '10.00', 'Duplicate request protection', idempotencyKey: 'refund-idempotency-1');
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertDatabaseCount('payment_refunds', 1);
+        $this->assertSame(249000, $invoice->fresh()->paidInCents());
+    }
+
+    public function test_refund_cannot_exceed_unrefunded_payment_amount(): void
+    {
+        [, , , $invoice] = $this->createPackageInvoice();
+        $payment = Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        app(PaymentRefundService::class)->record($payment, '2000.00', 'Initial partial refund', idempotencyKey: 'refund-limit-1');
+
+        $this->expectException(LogicException::class);
+        app(PaymentRefundService::class)->record($payment, '501.00', 'Exceeds the remaining payment', idempotencyKey: 'refund-limit-2');
     }
 
     public function test_removing_payment_after_credit_issuance_opens_review_without_silent_reversal(): void

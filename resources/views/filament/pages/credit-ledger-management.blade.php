@@ -96,7 +96,47 @@
             </x-filament::section>
         </div>
 
-        <div class="xl:col-span-2">
+        <div class="xl:col-span-2 space-y-6">
+            @if($studentId && $courseId && $packageSales->isNotEmpty())
+                <x-filament::section>
+                    <x-slot name="heading">{{ __('Package invoices') }}</x-slot>
+                    @if($packageSales->where('status', 'review_required')->isNotEmpty())
+                        <div class="mb-4 rounded-lg border border-warning-300 bg-warning-50 p-3 text-sm text-warning-800 dark:border-warning-700 dark:bg-warning-950 dark:text-warning-200">
+                            {{ __('One or more invoices were changed after credits were granted. Review the payment history and remaining credit balance before issuing any refund or reversal. No automatic credit reversal was made.') }}
+                        </div>
+                    @endif
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="border-b text-xs uppercase text-gray-500">
+                                <tr>
+                                    <th class="px-3 py-2">{{ __('Invoice') }}</th>
+                                    <th class="px-3 py-2">{{ __('Package') }}</th>
+                                    <th class="px-3 py-2">{{ __('Invoice status') }}</th>
+                                    <th class="px-3 py-2">{{ __('Credit status') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($packageSales as $sale)
+                                    <tr class="border-b dark:border-gray-700">
+                                        <td class="px-3 py-2">{{ $sale->invoice_reference ?: '—' }}</td>
+                                        <td class="px-3 py-2">{{ $sale->package_name_snapshot }} ({{ $sale->credits_snapshot }})</td>
+                                        <td class="px-3 py-2">{{ __(ucfirst(str_replace('_', ' ', $sale->invoice_status))) }}</td>
+                                        <td class="px-3 py-2">
+                                            <span class="{{ $sale->status === 'review_required' ? 'font-semibold text-warning-600' : ($sale->status === 'credited' ? 'text-success-600' : 'text-gray-500') }}">
+                                                {{ __(ucfirst(str_replace('_', ' ', $sale->status))) }}
+                                            </span>
+                                            @if($sale->review_note)
+                                                <p class="mt-1 text-xs text-gray-500">{{ $sale->review_note }}</p>
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </x-filament::section>
+            @endif
+
             <x-filament::section>
                 <x-slot name="heading">{{ __('Recent credit transactions') }}</x-slot>
                 @if(!$studentId || !$courseId)

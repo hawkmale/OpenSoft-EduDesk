@@ -194,6 +194,13 @@ class CreditLedgerService
             return;
         }
 
+        // Do not create financial-history locks for ordinary non-present records.
+        // Existing state rows are retained when a previously charged attendance is corrected.
+        if ((int) $attendance->attendance_type_id !== 1
+            && ! DB::table('attendance_credit_states')->where('attendance_id', $attendance->id)->exists()) {
+            return;
+        }
+
         DB::transaction(function () use ($attendance, $course): void {
             $now = now();
 

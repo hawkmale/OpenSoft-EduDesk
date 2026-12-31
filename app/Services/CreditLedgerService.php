@@ -342,6 +342,7 @@ class CreditLedgerService
         ?int $packageId,
         ?string $sourceType,
         ?int $sourceId,
+        ?array $packageSnapshot = null,
     ): stdClass {
         $quantityMinor = $this->toMinorUnits($this->decimal($quantity));
 

@@ -149,6 +149,28 @@ class CreditPackageSaleTest extends TestCase
         ]);
     }
 
+    public function test_invoice_cancelled_before_payment_never_grants_credits(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+
+        $invoice->cancel();
+
+        $this->assertDatabaseHas('credit_package_sales', [
+            'invoice_id' => $invoice->id,
+            'status' => 'cancelled',
+        ]);
+
+        // Even an accidental later status edit must not revive a cancelled sale.
+        $invoice->update(['status' => 'paid']);
+
+        $this->assertSame('0.00', app(CreditLedgerService::class)->balance($student, $course));
+        $this->assertDatabaseCount('credit_transactions', 0);
+        $this->assertDatabaseHas('credit_package_sales', [
+            'invoice_id' => $invoice->id,
+            'status' => 'cancelled',
+        ]);
+    }
+
     public function test_removing_payment_after_credit_issuance_opens_review_without_silent_reversal(): void
     {
         [$student, $course, $package, $invoice] = $this->createPackageInvoice();

@@ -120,6 +120,33 @@ class CreditPackageSaleTest extends TestCase
         $this->assertDatabaseCount('credit_transactions', 1);
     }
 
+    public function test_a_manually_reversed_package_sale_is_not_regranted_by_later_invoice_sync(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+
+        Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        $sale = DB::table('credit_package_sales')->where('invoice_id', $invoice->id)->first();
+        app(CreditLedgerService::class)->reverse(
+            (int) $sale->credit_transaction_id,
+            'package-sale-reversal:'.$sale->id,
+            'Approved package credit reversal',
+        );
+        DB::table('credit_package_sales')->where('id', $sale->id)->update(['status' => 'reversed']);
+
+        app(CreditPackageSaleService::class)->syncInvoice($invoice->fresh());
+
+        $this->assertSame('0.00', app(CreditLedgerService::class)->balance($student, $course));
+        $this->assertDatabaseCount('credit_transactions', 2);
+        $this->assertDatabaseHas('credit_package_sales', [
+            'id' => $sale->id,
+            'status' => 'reversed',
+        ]);
+    }
+
     public function test_removing_payment_after_credit_issuance_opens_review_without_silent_reversal(): void
     {
         [$student, $course, $package, $invoice] = $this->createPackageInvoice();

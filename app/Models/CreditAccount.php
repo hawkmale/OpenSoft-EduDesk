@@ -9,14 +9,16 @@ use LogicException;
 
 class CreditAccount extends Model
 {
-    protected $guarded = ['id'];
+    protected $guarded = ['*'];
 
     protected static function booted(): void
     {
-        static::updating(function (CreditAccount $account): void {
-            if ($account->isDirty('balance')) {
-                throw new LogicException('Credit balances can only be changed through CreditLedgerService.');
-            }
+        static::updating(function (): never {
+            throw new LogicException('Credit accounts are managed by CreditLedgerService.');
+        });
+
+        static::deleting(function (): never {
+            throw new LogicException('Credit accounts cannot be deleted.');
         });
     }
 

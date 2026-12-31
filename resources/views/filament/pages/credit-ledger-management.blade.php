@@ -62,18 +62,6 @@
                         @error('quantity') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                     </div>
 
-                    @if($transactionType === 'purchase' && $packages->isNotEmpty())
-                        <div>
-                            <label class="mb-1 block text-sm font-medium">{{ __('Package (optional)') }}</label>
-                            <select wire:model="packageId" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800">
-                                <option value="">{{ __('No package selected') }}</option>
-                                @foreach($packages as $package)
-                                    <option value="{{ $package->id }}">{{ $package->name }} — {{ $package->credits }} {{ __('credits') }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @endif
-
                     <div>
                         <label class="mb-1 block text-sm font-medium">{{ __('Note / reason') }}</label>
                         <textarea wire:model="note" rows="3" maxlength="1000" class="w-full rounded-lg border-gray-300 dark:border-gray-600 dark:bg-gray-800"></textarea>

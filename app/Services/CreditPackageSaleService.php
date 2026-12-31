@@ -107,6 +107,14 @@ class CreditPackageSaleService
 
             if ($lockedInvoice->status === Invoice::STATUS_PAID) {
                 foreach ($sales as $sale) {
+                    if ($sale->status === 'reversed') {
+                        continue;
+                    }
+
+                    if ($sale->status === 'credited') {
+                        continue;
+                    }
+
                     $student = Student::findOrFail($sale->student_id);
                     $course = Course::findOrFail($sale->course_id);
 

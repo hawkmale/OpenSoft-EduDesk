@@ -1,0 +1,147 @@
+name: Windows preview package
+
+on:
+  push:
+    branches:
+      - edudesk/phase-1-credit-ledger
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-preview:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, bcmath, curl, fileinfo, gd, intl, pdo_sqlite, sqlite3, sodium, zip, opcache
+          tools: composer:v2
+          coverage: none
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Prepare Windows test database and build assets
+        shell: pwsh
+        run: |
+          Copy-Item .env.example .env
+          $envLines = Get-Content .env
+          $replacements = @{
+            '^APP_NAME=.*' = 'APP_NAME="OpenSoft EduDesk"'
+            '^APP_ENV=.*' = 'APP_ENV=production'
+            '^APP_DEBUG=.*' = 'APP_DEBUG=false'
+            '^APP_URL=.*' = 'APP_URL=http://127.0.0.1:8787'
+            '^APP_LOCALES=.*' = 'APP_LOCALES=en'
+            '^APP_LOCALE=.*' = 'APP_LOCALE=en'
+            '^DB_CONNECTION=.*' = 'DB_CONNECTION=sqlite'
+            '^DB_DATABASE=.*' = 'DB_DATABASE=database/database.sqlite'
+            '^SESSION_DRIVER=.*' = 'SESSION_DRIVER=file'
+            '^CACHE_STORE=.*' = 'CACHE_STORE=file'
+            '^QUEUE_CONNECTION=.*' = 'QUEUE_CONNECTION=sync'
+            '^MAIL_MAILER=.*' = 'MAIL_MAILER=log'
+            '^LOG_LEVEL=.*' = 'LOG_LEVEL=warning'
+          }
+          foreach ($pattern in $replacements.Keys) {
+            $envLines = $envLines | ForEach-Object { if ($_ -match $pattern) { $replacements[$pattern] } else { $_ } }
+          }
+          $envLines | Set-Content .env -Encoding utf8
+          New-Item -ItemType Directory -Force database | Out-Null
+          New-Item -ItemType File -Force database/database.sqlite | Out-Null
+
+          composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          if ($LASTEXITCODE -ne 0) { throw "Composer dependency installation failed." }
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm dependency installation failed." }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { throw "Vite asset build failed." }
+
+          php artisan key:generate --force
+          if ($LASTEXITCODE -ne 0) { throw "Application key generation failed." }
+          php artisan migrate --force --seed
+          if ($LASTEXITCODE -ne 0) { throw "SQLite migrations or initial seeding failed." }
+          php artisan optimize:clear
+          if ($LASTEXITCODE -ne 0) { throw "Laravel cache cleanup failed." }
+
+      - name: Smoke-test the local web app
+        shell: pwsh
+        run: |
+          $server = Start-Process -FilePath php -ArgumentList @('artisan', 'serve', '--host=127.0.0.1', '--port=8787') -PassThru -WindowStyle Hidden -RedirectStandardOutput "$env:RUNNER_TEMP\edudesk-server-out.log" -RedirectStandardError "$env:RUNNER_TEMP\edudesk-server-err.log"
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 60; $i++) {
+              if ($server.HasExited) { throw "PHP server exited before becoming ready." }
+              try {
+                $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/up' -TimeoutSec 2
+                if ($response.StatusCode -eq 200) { $ready = $true; break }
+              } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $ready) { throw "Local health endpoint did not become ready." }
+            $login = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/admin/login' -TimeoutSec 15
+            if ($login.StatusCode -ne 200) { throw "Admin login page did not return HTTP 200." }
+          } finally {
+            if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+          }
+
+      - name: Prepare portable application payload
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist\app, dist\php, dist\launcher | Out-Null
+          Get-ChildItem -Force | Where-Object { $_.Name -notin @('.git', '.github', 'node_modules', 'tests', 'docker', 'docs', 'dist') } | ForEach-Object {
+            Copy-Item $_.FullName -Destination dist\app -Recurse -Force
+          }
+
+          # The installer keeps the initial SQLite database, while each installation gets its own APP_KEY.
+          $appEnv = Get-Content dist\app\.env
+          $appEnv = $appEnv | ForEach-Object { if ($_ -match '^APP_KEY=.*') { 'APP_KEY=' } else { $_ } }
+          $appEnv | Set-Content dist\app\.env -Encoding utf8
+          Remove-Item dist\app\bootstrap\cache\config.php -ErrorAction SilentlyContinue
+          Remove-Item dist\app\storage\logs\* -Force -ErrorAction SilentlyContinue
+
+          $phpExe = (Get-Command php).Source
+          $phpDir = Split-Path $phpExe
+          Copy-Item "$phpDir\*" dist\php -Recurse -Force
+          $ini = Join-Path dist\php 'php.ini'
+          if (-not (Test-Path $ini)) {
+            $loaded = (php --ini | Select-String 'Loaded Configuration File').ToString().Split(':', 2)[1].Trim()
+            Copy-Item $loaded $ini
+          }
+          (Get-Content $ini) -replace 'extension_dir\s*=\s*".*?"', 'extension_dir = "ext"' | Set-Content $ini
+          & (Join-Path dist\php 'php.exe') -m
+          if ($LASTEXITCODE -ne 0) { throw "Bundled PHP runtime failed to start." }
+
+      - name: Build self-contained Windows launcher
+        shell: pwsh
+        run: |
+          dotnet publish packaging\windows\Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist\launcher
+          if ($LASTEXITCODE -ne 0) { throw "Windows launcher compilation failed." }
+          Copy-Item dist\launcher\OpenSoft-EduDesk.exe dist\OpenSoft-EduDesk.exe -Force
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed." }
+          New-Item -ItemType Directory -Force dist\installer | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\windows\OpenSoft-EduDesk.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
+
+      - name: Publish installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenSoft-EduDesk-Windows-x64
+          path: |
+            dist/installer/OpenSoft-EduDesk-Setup.exe
+            packaging/windows/README-Windows-Test.txt
+          if-no-files-found: error
+          retention-days: 14

@@ -144,6 +144,59 @@ class CreditLedgerService
         }, 3);
     }
 
+    /**
+     * Synchronize the credit effect of an attendance record.
+     * Only attendance type 1 (Present) consumes one credit. Late and both
+     * absence types do not consume credits in the current EduDesk policy.
+     */
+    public function syncAttendance(Attendance $attendance): void
+    {
+        $attendance->loadMissing(['event', 'student']);
+        $courseId = $attendance->event?->course_id;
+
+        if (! $courseId || ! $attendance->student) {
+            return;
+        }
+
+        DB::transaction(function () use ($attendance, $courseId): void {
+            $activeConsumption = DB::table('credit_transactions as transactions')
+                ->where('transactions.source_type', 'attendance')
+                ->where('transactions.source_id', $attendance->id)
+                ->where('transactions.type', 'consume')
+                ->whereNotExists(function ($query): void {
+                    $query->selectRaw('1')
+                        ->from('credit_transactions as reversals')
+                        ->whereColumn('reversals.reversal_of_id', 'transactions.id');
+                })
+                ->orderByDesc('transactions.id')
+                ->first();
+
+            if ((int) $attendance->attendance_type_id === 1) {
+                if (! $activeConsumption) {
+                    $this->consume(
+                        $attendance->student,
+                        $attendance->event->course,
+                        '1.00',
+                        'attendance:'.$attendance->id.':consume:'.(string) \Illuminate\Support\Str::uuid(),
+                        'Automatic deduction: present attendance',
+                        'attendance',
+                        (int) $attendance->id,
+                    );
+                }
+
+                return;
+            }
+
+            if ($activeConsumption) {
+                $this->reverse(
+                    (int) $activeConsumption->id,
+                    'attendance:'.$attendance->id.':reverse:'.$activeConsumption->id,
+                    'Automatic reversal: attendance is no longer present',
+                );
+            }
+        }, 3);
+    }
+
     public function balance(Student $student, Course $course): string
     {
         $balance = DB::table('credit_accounts')

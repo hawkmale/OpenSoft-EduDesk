@@ -9,7 +9,6 @@ use App\Models\InvoiceType;
 use App\Models\Student;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use LogicException;
 use RuntimeException;
 
 class CreditPackageSaleService

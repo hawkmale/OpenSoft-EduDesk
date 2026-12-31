@@ -23,8 +23,23 @@ class Payment extends Model
     /** Each payment changes what remains to be paid on its invoice */
     protected static function booted(): void
     {
-        static::saved(fn (Payment $payment) => $payment->invoice?->refreshStatus());
-        static::deleted(fn (Payment $payment) => $payment->invoice?->refreshStatus());
+        static::saved(function (Payment $payment): void {
+            $invoice = $payment->invoice;
+
+            if ($invoice) {
+                $invoice->refreshStatus();
+                app(\App\Services\CreditPackageSaleService::class)->syncInvoice($invoice->fresh());
+            }
+        });
+
+        static::deleted(function (Payment $payment): void {
+            $invoice = $payment->invoice;
+
+            if ($invoice) {
+                $invoice->refreshStatus();
+                app(\App\Services\CreditPackageSaleService::class)->syncInvoice($invoice->fresh());
+            }
+        });
     }
 
     public function getActivitylogOptions(): LogOptions

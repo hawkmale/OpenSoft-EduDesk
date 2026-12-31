@@ -60,6 +60,15 @@ class PaymentsRelationManager extends RelationManager
                 TextColumn::make('value')
                     ->label(__('Amount'))
                     ->money(config('academico.currency_code', 'USD')),
+                TextColumn::make('refund_history')
+                    ->label(__('Refund history'))
+                    ->state(fn (Payment $record): string => $record->refunds()
+                        ->orderBy('date')
+                        ->get()
+                        ->map(fn ($refund): string => $refund->date->format('Y-m-d').' — '.number_format($refund->amount_minor / 100, 2).' '.config('academico.currency_code', 'USD').' — '.$refund->reason)
+                        ->implode("\n") ?: '—')
+                    ->wrap()
+                    ->toggleable(),
                 TextColumn::make('comment')
                     ->label(__('Comment'))
                     ->toggleable(isToggledHiddenByDefault: true),

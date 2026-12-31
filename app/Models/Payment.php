@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\App;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -72,6 +73,21 @@ class Payment extends Model
     public function paymentmethod(): BelongsTo
     {
         return $this->belongsTo(Paymentmethod::class, 'payment_method', 'code')->withDefault();
+    }
+
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(PaymentRefund::class);
+    }
+
+    public function refundedInCents(): int
+    {
+        return (int) $this->refunds()->sum('amount_minor');
+    }
+
+    public function refundableInCents(): int
+    {
+        return max(0, $this->valueInCents() - $this->refundedInCents());
     }
 
     public function getEnrollmentNameAttribute(): string

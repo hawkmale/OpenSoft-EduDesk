@@ -216,6 +216,10 @@ class CreditLedgerServiceTest extends TestCase
         $stored = DB::table('credit_transactions')->where('id', $transaction->id)->first();
         $this->assertSame('20 Lesson Pack', $stored->package_name_snapshot);
         $this->assertSame(320000, (int) $stored->package_price_minor);
+
+        $reversal = app(CreditLedgerService::class)->reverse($transaction->id, 'package-reversal-001');
+        $this->assertSame('20 Lesson Pack', $reversal->package_name_snapshot);
+        $this->assertSame(320000, (int) $reversal->package_price_minor);
     }
 
     public function test_inactive_package_cannot_be_used_for_a_purchase(): void

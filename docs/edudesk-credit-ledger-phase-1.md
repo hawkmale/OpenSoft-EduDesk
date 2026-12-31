@@ -87,3 +87,15 @@ The Credit Ledger page now offers an invoice-first workflow for a selected activ
 - If a paid invoice later becomes unpaid/partially paid or is canceled, the sale is marked `review_required`; the ledger is deliberately not reversed automatically because some of those credits may already have been consumed. Staff see a warning in the Credit Ledger page.
 - This workflow requires at least one configured invoice type and a positive package price. Free credits should be recorded as gifts, not as zero-value package invoices.
 - The current implementation does not yet provide a dedicated refund/reversal approval screen. A `review_required` case must be reconciled by an authorized operator before any cash refund or credit reversal.
+
+
+## Payment refund register
+
+Refunds are append-only records linked to the original payment and invoice:
+- A refund records amount in minor currency units, date, refund method, external reference, mandatory reason, operator, and a unique idempotency key.
+- The original payment row is preserved. Refund records cannot be updated or deleted, and a payment with a recorded refund cannot be deleted from the invoice payment table.
+- Invoice paid and remaining balances are calculated net of recorded refunds. A payment cannot be edited below the total already refunded against it.
+- A refund cannot exceed the unrefunded amount of its original payment. Duplicate requests with the same idempotency key return the original refund record.
+- The invoice payment table provides a Record refund action and displays refund history.
+- When a refund makes a paid package invoice no longer fully paid, the linked package sale enters `review_required`. The credit ledger is not automatically debited because some credits may already have been consumed; an authorized operator must separately review and reverse credits where possible.
+- This is an auditable manual refund register. It does not call a bank, card processor, or payment gateway and does not prove that cash has moved; staff must execute the refund through the institution's actual payment channel.

@@ -47,7 +47,7 @@ class CreditPackageSaleService
                 'client_name' => $student->name,
                 'client_idnumber' => $student->id,
                 'client_email' => $student->email,
-                'client_phone' => $student->phone_number ?? null,
+                'client_phone' => null,
             ]);
 
             $detail = $invoice->invoiceDetails()->create([

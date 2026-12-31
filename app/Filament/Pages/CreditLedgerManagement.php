@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use LogicException;
 use InvalidArgumentException;
+use RuntimeException;
 
 class CreditLedgerManagement extends Page
 {

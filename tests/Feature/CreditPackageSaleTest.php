@@ -1,0 +1,119 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Course;
+use App\Models\CreditPackage;
+use App\Models\InvoiceType;
+use App\Models\Payment;
+use App\Models\Student;
+use App\Services\CreditLedgerService;
+use App\Services\CreditPackageSaleService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class CreditPackageSaleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createPackageInvoice(): array
+    {
+        $student = Student::factory()->create();
+        $course = Course::factory()->create();
+        $package = CreditPackage::query()->create([
+            'name' => 'Twenty Lesson Pack',
+            'credits' => '20.00',
+            'price_minor' => 250000,
+            'validity_days' => 180,
+            'is_active' => true,
+        ]);
+
+        DB::table('credit_accounts')->insert([
+            'student_id' => $student->id,
+            'course_id' => $course->id,
+            'balance' => '0.00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        InvoiceType::factory()->create(['name' => 'EDU']);
+
+        $invoice = app(CreditPackageSaleService::class)->createInvoice(
+            $student,
+            $course,
+            $package,
+            'Term package',
+        );
+
+        return [$student, $course, $package, $invoice];
+    }
+
+    public function test_package_invoice_does_not_grant_credits_until_fully_paid(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+
+        Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 125000,
+        ]);
+
+        $this->assertSame('partially_paid', $invoice->fresh()->status);
+        $this->assertSame('0.00', app(CreditLedgerService::class)->balance($student, $course));
+        $this->assertDatabaseHas('credit_package_sales', [
+            'invoice_id' => $invoice->id,
+            'status' => 'pending',
+        ]);
+
+        Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 125000,
+        ]);
+
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
+        $this->assertDatabaseHas('credit_package_sales', [
+            'invoice_id' => $invoice->id,
+            'status' => 'credited',
+        ]);
+        $this->assertDatabaseCount('credit_transactions', 1);
+    }
+
+    public function test_repeated_paid_invoice_sync_does_not_double_grant_credits(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+
+        Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        app(\App\Services\CreditPackageSaleService::class)->syncInvoice($invoice->fresh());
+        app(\App\Services\CreditPackageSaleService::class)->syncInvoice($invoice->fresh());
+
+        $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
+        $this->assertDatabaseCount('credit_transactions', 1);
+    }
+
+    public function test_removing_payment_after_credit_issuance_opens_review_without_silent_reversal(): void
+    {
+        [$student, $course, $package, $invoice] = $this->createPackageInvoice();
+
+        $payment = Payment::factory()->create([
+            'invoice_id' => $invoice->id,
+            'value' => 250000,
+        ]);
+
+        $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
+
+        $payment->delete();
+
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+        $this->assertSame('20.00', app(CreditLedgerService::class)->balance($student, $course));
+        $this->assertDatabaseHas('credit_package_sales', [
+            'invoice_id' => $invoice->id,
+            'status' => 'review_required',
+        ]);
+        $this->assertDatabaseCount('credit_transactions', 1);
+    }
+}
